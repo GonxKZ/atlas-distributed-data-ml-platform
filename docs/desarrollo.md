@@ -71,4 +71,4 @@ Las bibliotecas pesadas se importan dentro de la función que las usa. Por eso `
 3. Las líneas para el historial van en `changes/<paquete>.md`, en inglés y bajo `### Added`, `### Changed` o la que toque. `python3 tools/changelog.py join` las pasa a `CHANGELOG.md`.
 4. Las decisiones con alternativas de verdad van en `docs/adr/`.
 
-El CI termina en un trabajo llamado `required`, que solo pasa si han pasado todos los demás. Uno de ellos ejecuta las órdenes del README como están escritas.
+El CI termina en un trabajo llamado `required`, que solo pasa si han pasado todos los demás. Uno de ellos ejecuta las órdenes del README, de esta página y de la de configuración como están escritas.

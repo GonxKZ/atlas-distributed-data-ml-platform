@@ -104,8 +104,8 @@ jobs:
           mkdir -p build
           python3 tools/ci/exceptions.py trivy | tee build/trivyignore
       - name: Secrets inside, and known vulnerabilities when there is a version that fixes them
-        # MLflow has an error message with the text "type": "service_account", which Trivy takes for a key of Google. Nothing
-        # else is left out.
+        # MLflow has an error message that says what a key of Google looks like, and Trivy takes it for one. Nothing else is
+        # left out.
         run: |
           python3 tools/ci/binaries.py trivy --to "$RUNNER_TEMP/bin"
           "$RUNNER_TEMP/bin/trivy" image --scanners vuln,secret --ignore-unfixed --ignorefile build/trivyignore --exit-code 1 \

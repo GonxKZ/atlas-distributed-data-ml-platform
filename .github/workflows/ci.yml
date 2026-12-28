@@ -76,7 +76,7 @@ jobs:
           version: 0.12.16
       - run: uv sync
       - name: Run the tests, also those that start containers
-        run: uv run --no-sync pytest --docker --numprocesses logical --dist loadgroup --durations 15 --cov atlas --cov-report json:build/coverage.json
+        run: uv run --no-sync pytest --docker --numprocesses logical --dist loadgroup --durations 15 --cov src/atlas --cov-report json:build/coverage.json
       - name: Show the coverage of each module
         run: uv run --no-sync python tools/ci/coverage.py build/coverage.json >> "$GITHUB_STEP_SUMMARY"
 
@@ -102,7 +102,7 @@ jobs:
           --target-path "$RUNNER_TEMP/dbt" --log-path "$RUNNER_TEMP/dbt"
 
   demo:
-    name: The orders of the README
+    name: The orders of the documents
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -114,7 +114,7 @@ jobs:
           version: 0.12.16
       - name: Install Atlas and run the whole platform, as they are written
         timeout-minutes: 6
-        run: python3 tools/ci/orders.py README.md
+        run: python3 tools/ci/orders.py README.md docs/desarrollo.md docs/configuracion.md
 
   security:
     uses: ./.github/workflows/security.yml
