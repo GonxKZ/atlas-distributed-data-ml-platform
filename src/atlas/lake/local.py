@@ -153,7 +153,10 @@ class LocalLake:
 
     def replace(self, name: str, rows: pa.Table, *, where: str | None = None) -> int:
         table = self._table(name)
-        table.overwrite(_fitted(table, rows), where or AlwaysTrue(), self._summary())
+        if where is None and self.size(name)[0] == 0:
+            table.append(_fitted(table, rows), self._summary())
+        else:
+            table.overwrite(_fitted(table, rows), where or AlwaysTrue(), self._summary())
         return _head(table)
 
     def tag(self, name: str, tag: str, snapshot_id: int, keep_days: int | None = None) -> None:

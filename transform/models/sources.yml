@@ -1,0 +1,10 @@
+# What other modules leave in the lake. Its columns are in the contracts and in atlas/core/tables.py.
+sources:
+  - name: bronze
+    tables: [{name: orders}, {name: rates}, {name: scan_history}]
+  - name: staging
+    tables: [{name: parcel_scans}]
+  - name: silver
+    tables: [{name: late}]
+  - name: gold
+    tables: [{name: predictions}]

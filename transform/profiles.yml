@@ -1,0 +1,10 @@
+# Atlas gives the variables. The defaults are only for `dbt parse` and for whoever looks at the project by hand.
+atlas:
+  target: light
+  outputs:
+    light:
+      type: duckdb
+      path: "{{ var('database', 'build/atlas.duckdb') }}"
+      schema: main
+      threads: 2
+      settings: {TimeZone: UTC, memory_limit: 2GB}

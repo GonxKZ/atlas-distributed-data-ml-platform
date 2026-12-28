@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from atlas.core.clock import DAY, ManualClock
+from atlas.core.control import CONTROL
 from atlas.core.settings import Paths, Profile
 from atlas.runtime import Runtime, open_runtime
 
@@ -23,6 +24,13 @@ def clock() -> ManualClock:
 def runtime(tmp_path: Path, clock: ManualClock) -> Iterator[Runtime]:
     with open_runtime(profile=Profile.LIGHT, paths=Paths(tmp_path), clock=clock) as runtime:
         yield runtime
+
+
+@pytest.fixture
+def recorded(runtime: Runtime) -> Runtime:
+    """The same installation with the tables of ``control``, where every step leaves its line. It has no table in the lake."""
+    CONTROL.create_all(runtime.control)
+    return runtime
 
 
 def pytest_addoption(parser: pytest.Parser) -> None:

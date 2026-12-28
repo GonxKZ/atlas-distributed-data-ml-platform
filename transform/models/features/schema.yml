@@ -1,0 +1,9 @@
+models:
+  - name: hub_activity_v1_states
+    data_tests: &one_state
+      - unique_together: {arguments: {columns: [key, available_at]}, config: {meta: {dimension: uniqueness}}}
+  - name: courier_history_v1_states
+    data_tests: *one_state
+  - name: training_set
+    columns:
+      - {name: request_id, data_tests: [not_null, unique]}
