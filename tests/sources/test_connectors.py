@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+import os
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
@@ -12,7 +13,7 @@ import pytest
 
 from atlas.core.addresses import sqlite
 from atlas.core.clock import DAY, HOUR, MINUTE, ManualClock, Micros, from_datetime, to_datetime, utc_day
-from atlas.core.errors import ConfigurationError
+from atlas.core.errors import ConfigurationError, RefusedError
 from atlas.core.plugins import discover
 from atlas.core.ports import Connector, Piece, Repeats
 from atlas.core.settings import Paths
@@ -132,3 +133,50 @@ def test_the_address_of_the_database_is_a_secret(monkeypatch: pytest.MonkeyPatch
     assert "company.db" not in str(SourceSettings())
     (piece,) = _pieces("orders", elsewhere, None, spec.live_from)
     assert list(CONNECTORS["orders"].read(elsewhere, piece))
+
+
+def _left(home: Path, source: str) -> Path:
+    """Where somebody from outside leaves a file for that source."""
+    (home / "feed" / source).mkdir(parents=True)
+    return home / "feed" / source / "from-outside"
+
+
+NOT_FILES: dict[str, Callable[[Path], None]] = {"link": lambda path: path.symlink_to("/etc/hostname"), "folder": Path.mkdir, "pipe": os.mkfifo}
+
+
+@pytest.mark.parametrize("what", NOT_FILES)
+def test_what_is_not_a_plain_file_is_refused(tmp_path: Path, what: str) -> None:
+    """A link could bring any file that Atlas is able to read, and a pipe would keep it waiting for ever."""
+    NOT_FILES[what](_left(tmp_path, "rates"))
+    with pytest.raises(RefusedError, match="from-outside"):
+        _pieces("rates", Paths(tmp_path), None, MINUTE)
+
+
+def test_a_file_that_would_not_fit_in_memory_is_not_opened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = _left(tmp_path, "rates")
+    monkeypatch.setenv("ATLAS_SOURCES_LARGEST_FILE_MB", "1")
+    with file.open("wb") as empty:
+        empty.truncate(1 << 20)
+    assert len(_pieces("rates", Paths(tmp_path), None, MINUTE)) == 1
+    with file.open("wb") as empty:
+        empty.truncate((1 << 20) + 1)
+    with pytest.raises(RefusedError, match=r"from-outside.*ATLAS_SOURCES_LARGEST_FILE_MB"):
+        _pieces("rates", Paths(tmp_path), None, MINUTE)
+
+
+@pytest.mark.parametrize(
+    ("name", "content"),
+    [
+        ("rates", b"parcel_type\n\xff\xfe"),
+        ("rates", b"parcel_type\n" + b"x" * 200_000),
+        ("scan_history", b"a;b\n1;2"),
+        ("scan_history", b"PAR1 and nothing else PAR1"),
+        ("scan_history", b""),
+    ],
+    ids=["another encoding", "an endless value", "not Parquet", "almost Parquet", "empty"],
+)
+def test_a_file_that_nobody_can_read_is_refused_by_its_name(tmp_path: Path, name: str, content: bytes) -> None:
+    _left(tmp_path, name).write_bytes(content)
+    (piece,) = _pieces(name, Paths(tmp_path), None, MINUTE)
+    with pytest.raises(RefusedError, match="from-outside"):
+        list(CONNECTORS[name].read(Paths(tmp_path), piece))

@@ -1,4 +1,4 @@
-"""Files that the company leaves in a folder."""
+"""Files that the company leaves in a folder. Whatever arrives there comes from outside, and may not be what it says it is."""
 
 from __future__ import annotations
 
@@ -14,9 +14,10 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from atlas.core.clock import Micros
-from atlas.core.errors import ConfigurationError
+from atlas.core.errors import ConfigurationError, RefusedError
 from atlas.core.ports import Piece, Repeats
 from atlas.core.settings import Paths
+from atlas.sources.settings import SourceSettings
 
 _DECIMAL_COMMA = re.compile(r"-?\d+,\d+")
 
@@ -44,8 +45,12 @@ class Files:
         folder = paths.feed / self.folder
         if not folder.is_dir():
             raise ConfigurationError(f"the company has not left the folder {self.folder}")
-        chain, found = "", list[Piece]()
+        chain, found, largest = "", list[Piece](), SourceSettings().largest_file_mb
         for path in sorted(path for path in folder.iterdir() if path.suffix != ".part"):
+            if path.is_symlink() or not path.is_file():  # a link could bring any file, and a pipe would never end
+                raise RefusedError(f"{path.name!r} in {self.folder} is not a plain file")
+            if path.stat().st_size > largest << 20:
+                raise RefusedError(f"{path.name!r} in {self.folder} is larger than {largest} MB, the limit of ATLAS_SOURCES_LARGEST_FILE_MB")
             identity = f"{path.name}:{hashlib.sha256(path.read_bytes()).hexdigest()}"
             chain = hashlib.sha256(f"{chain}/{identity}".encode()).hexdigest()
             found.append(Piece(identity, chain))
@@ -57,7 +62,10 @@ class Files:
         content = (paths.feed / self.folder / name).read_bytes()
         if hashlib.sha256(content).hexdigest() != digest:
             raise ConfigurationError(f"{name} changed while it was being loaded: the next reading will take it whole")
-        return self.rows(content)
+        try:
+            yield from self.rows(content)
+        except (ValueError, OSError, csv.Error, pa.ArrowException) as error:
+            raise RefusedError(f"{name!r} in {self.folder} cannot be read: {error}") from error
 
 
 def from_spreadsheet(content: bytes) -> Rows:
