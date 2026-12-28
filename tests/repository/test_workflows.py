@@ -49,6 +49,15 @@ def test_an_order_that_fails_before_a_pipe_stops_the_job(path: Path) -> None:
     assert _read(path.stem)["defaults"] == {"run": {"shell": "bash"}}
 
 
+def test_the_image_is_searched_for_secrets_and_only_one_file_is_left_out() -> None:
+    """A false alarm is a reason to leave out the file that causes it, never the whole search."""
+    orders = " ".join(str(step.get("run", "")) for step in _read("security")["jobs"]["image"]["steps"])
+    assert "--scanners vuln,secret" in orders
+    assert re.findall(r"--skip-(\w+) (\S+)", orders) == [
+        ("files", "opt/atlas/.venv/lib/python3.12/site-packages/mlflow/utils/__pycache__/validation.cpython-312.pyc")
+    ]
+
+
 def test_required_waits_for_every_job_and_runs_even_if_one_fails() -> None:
     jobs = _read("ci")["jobs"]
     *_, last = jobs
