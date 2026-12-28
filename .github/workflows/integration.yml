@@ -15,6 +15,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   suite:
     name: ${{ matrix.name }} ${{ matrix.shard }}/${{ matrix.shards }}

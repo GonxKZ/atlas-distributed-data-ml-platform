@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 env:
   UV_FROZEN: "1"
 
@@ -85,3 +89,21 @@ jobs:
         with:
           name: licenses
           path: build/licenses.csv
+
+  image:
+    name: The image of Atlas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make image
+      - name: Accepted advisories that have not expired
+        run: |
+          mkdir -p build
+          python3 tools/ci/exceptions.py trivy | tee build/trivyignore
+      - name: Known vulnerabilities of what is inside, when there is a version that fixes them
+        run: |
+          python3 tools/ci/binaries.py trivy --to "$RUNNER_TEMP/bin"
+          "$RUNNER_TEMP/bin/trivy" image --scanners vuln,secret --ignore-unfixed --ignorefile build/trivyignore --exit-code 1 atlas

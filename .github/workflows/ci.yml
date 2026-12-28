@@ -9,6 +9,10 @@ on:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash
+
 concurrency:
   group: ci-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -90,6 +94,27 @@ jobs:
       - run: python3 tools/ci/binaries.py promtool --to "$RUNNER_TEMP/bin"
       - name: Check the Compose and Prometheus files that there are
         run: PATH="$RUNNER_TEMP/bin:$PATH" uv run --no-sync python tools/ci/configurations.py
+      - name: Check the settings
+        run: uv run --no-sync atlas config check
+      - name: Check the dbt project
+        run: >-
+          uv run --no-sync dbt --warn-error parse --project-dir transform --profiles-dir transform
+          --target-path "$RUNNER_TEMP/dbt" --log-path "$RUNNER_TEMP/dbt"
+
+  demo:
+    name: The orders of the README
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.16
+      - name: Install Atlas and run the whole platform, as they are written
+        timeout-minutes: 6
+        run: python3 tools/ci/orders.py README.md
 
   security:
     uses: ./.github/workflows/security.yml
@@ -109,7 +134,7 @@ jobs:
 
   required:
     if: always()
-    needs: [plan, style, types, tests, configuration, security, integration, java]
+    needs: [plan, style, types, tests, configuration, demo, security, integration, java]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

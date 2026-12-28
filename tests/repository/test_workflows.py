@@ -43,6 +43,12 @@ def test_every_job_has_a_time_limit(path: Path) -> None:
     assert [name for name, job in jobs.items() if "uses" not in job and "timeout-minutes" not in job] == []
 
 
+@pytest.mark.parametrize("path", sorted(FOLDER.glob("*.yml")), ids=lambda path: path.stem)
+def test_an_order_that_fails_before_a_pipe_stops_the_job(path: Path) -> None:
+    """Unless the shell is named, GitHub starts it without ``pipefail``, and only the last order of a pipe counts."""
+    assert _read(path.stem)["defaults"] == {"run": {"shell": "bash"}}
+
+
 def test_required_waits_for_every_job_and_runs_even_if_one_fails() -> None:
     jobs = _read("ci")["jobs"]
     *_, last = jobs
