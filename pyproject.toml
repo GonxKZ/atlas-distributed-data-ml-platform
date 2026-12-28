@@ -42,8 +42,12 @@ select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PL", "N", "C4", "PT", "R
 # PLC0415: the libraries of data and of models are imported by the function that needs them, so that ``atlas --help`` loads none.
 ignore = ["PLC0415", "PLR0913", "PLR0917", "PLR2004", "TC001", "TC002", "TC003"]
 
+[tool.bandit]
+# Subprocesses always get a list of words, never a text for the shell.
+skips = ["B404", "B603", "B607"]
+
 [tool.pyright]
-include = ["src", "tests"]
+include = ["src", "tests", "tools"]
 extraPaths = ["src"]
 typeCheckingMode = "strict"
 pythonVersion = "3.12"
@@ -53,4 +57,5 @@ venv = ".venv"
 [tool.pytest.ini_options]
 addopts = "--import-mode=importlib --strict-markers --strict-config"
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
+markers = ["docker: it starts containers, and only runs with --docker"]

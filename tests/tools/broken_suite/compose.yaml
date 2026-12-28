@@ -1,0 +1,17 @@
+services:
+  server:
+    image: busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
+    command: [sh, -c, "echo the server got a strange request; touch /state/ready; exec sleep 600"]
+    healthcheck: {test: [CMD, test, -f, /state/ready], interval: 1s, retries: 30}
+    volumes: ["state:/state"]
+    user: "0"
+    init: true
+    mem_limit: 32m
+  tests:
+    image: busybox:1.38@sha256:850f8d5ddea5167d5818f023fbbf809d9dcffc9d3c844e597e26b27b401ab7d5
+    entrypoint: [sh, -c, 'echo "part $$SUITE_SHARD of $$SUITE_SHARDS, $$SUITE_EVENT"; exit "$${SUITE_EXIT:-7}"']
+    environment: [SUITE_EXIT]
+    depends_on: {server: {condition: service_healthy}}
+    mem_limit: 32m
+volumes:
+  state:

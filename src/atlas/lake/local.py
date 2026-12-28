@@ -242,7 +242,7 @@ class LocalLake:
                 return write(table)
             except (CommitFailedException, ValidationException, OSError) as error:
                 lost = error
-                time.sleep(min(10, 0.1 * 2**attempt) * random.uniform(0.5, 1))
+                time.sleep(min(10, 0.1 * 2**attempt) * random.uniform(0.5, 1))  # nosec B311
         raise ConflictError(f"{name} was not written after {ATTEMPTS} attempts") from lost
 
 
@@ -263,7 +263,8 @@ def _described(snapshot: StoredSnapshot) -> Snapshot:
 
 def _head(table: Table) -> int:
     snapshot = table.current_snapshot()
-    assert snapshot is not None, "a table always has a version after a write"
+    if snapshot is None:
+        raise ConflictError("the table has no version right after a write: somebody has created it again")
     return snapshot.snapshot_id
 
 

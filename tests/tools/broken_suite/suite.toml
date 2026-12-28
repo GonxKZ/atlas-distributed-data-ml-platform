@@ -1,0 +1,4 @@
+title = "A suite that fails on purpose, for the tests of tools/ci/stack.py"
+when = ["pull_request"]
+paths = ["tools/ci/stack.py"]
+timeout_minutes = 5

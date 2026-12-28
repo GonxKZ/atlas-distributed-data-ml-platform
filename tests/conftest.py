@@ -23,3 +23,14 @@ def clock() -> ManualClock:
 def runtime(tmp_path: Path, clock: ManualClock) -> Iterator[Runtime]:
     with open_runtime(profile=Profile.LIGHT, paths=Paths(tmp_path), clock=clock) as runtime:
         yield runtime
+
+
+def pytest_addoption(parser: pytest.Parser) -> None:
+    parser.addoption("--docker", action="store_true", help="run also the tests that start containers")
+
+
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    if not config.getoption("--docker"):
+        for item in items:
+            if item.get_closest_marker("docker"):
+                item.add_marker(pytest.mark.skip(reason="it starts containers: use --docker"))

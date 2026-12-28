@@ -1,0 +1,9 @@
+piece = "lightgbm 4.7.0"
+
+[[accepted]]
+ids = ["CVE-2026-92786", "GHSA-fhjh-xqqj-cjf5"]
+expires = 2027-03-28
+reason = """
+A crafted model file corrupts memory when it is loaded, and there is no fixed version. Atlas only loads a model whose
+SHA-256 is the one that its own training registered, and checks it before LightGBM opens the file.
+"""
