@@ -206,7 +206,7 @@ OTHER_TABLES: Final = (
             ("courier_id", pa.int32()),
             ("zone_id", pa.int32()),
             ("requested_at", INSTANT),
-            ("feature_service", pa.string()),
+            ("feature_service", pa.string(), True),
             ("model_name", pa.string()),
             ("model_version", pa.int32(), True),
             ("model_sha256", pa.string(), True),
