@@ -55,7 +55,8 @@ order, do grow with every repetition: that is what they are for."""
 
 def _state(runtime: Runtime) -> Picture:
     with runtime.control.connect() as connection:
-        rows = {table.name: [tuple(row) for row in connection.execute(select(*(c for c in table.columns if c.name != "updated_at")))] for table in STATE}
+        queries = {table.name: select(*(column for column in table.columns if column.name != "updated_at")) for table in STATE}
+        rows = {name: sorted(repr(tuple(row)) for row in connection.execute(query)) for name, query in queries.items()}
     return {**rows, "in service": models.champion(runtime), "in the shadow": models.shadow(runtime)}
 
 
