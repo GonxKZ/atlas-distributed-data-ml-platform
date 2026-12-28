@@ -31,6 +31,9 @@ from atlas.serving import api as serving
 from atlas.transforms import api as transforms
 from tests.conftest import FOLDER
 
+pytestmark = pytest.mark.xdist_group("demo")
+"""The run takes minutes, so one worker makes it once and has all the tests that look at it. It needs ``--dist loadgroup``."""
+
 SMALL = plan(seed=10, days=24)
 """A small world whose candidate passes every gate, so that the run goes the whole way. Most of them are too small for that."""
 
@@ -179,8 +182,8 @@ def test_the_candidate_answered_until_somebody_went_back(ended: tuple[Runtime, S
     runtime, summary = ended
     assert [version for _, version in summary.in_service] == [1, 2, 1]
     assert models.champion(runtime) == 1
-    answered = runtime.lake.read("gold.predictions", columns=["predicted_at", "model_version"], where="shadow_of is null").to_pylist()
-    versions = [version for version, _ in groupby(row["model_version"] for row in sorted(answered, key=lambda row: row["predicted_at"]))]
+    answered = runtime.lake.read("gold.predictions", columns=["requested_at", "model_version"], where="shadow_of is null").to_pylist()
+    versions = [version for version, _ in groupby(row["model_version"] for row in sorted(answered, key=lambda row: row["requested_at"]))]
     assert versions == [1, 2, 1], "the first answer after each order already is of the version that it put"
 
 

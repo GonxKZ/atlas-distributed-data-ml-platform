@@ -19,7 +19,7 @@ check: ## What CI asks of the code: format, mistakes, types and tests
 	uv run --frozen ruff format --check .
 	uv run --frozen ruff check .
 	uv run --frozen pyright
-	uv run --frozen pytest --numprocesses auto --dist worksteal
+	uv run --frozen pytest --numprocesses auto --dist loadgroup
 
 image: ## Build the image of Atlas
 	docker build --target runtime --build-arg COMMIT=$$(git rev-parse HEAD) --tag atlas .
