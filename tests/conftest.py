@@ -13,6 +13,8 @@ from atlas.core.settings import Paths, Profile
 from atlas.runtime import Runtime, open_runtime
 
 MIDNIGHT = 1_780_000_000_000_000 // DAY * DAY
+FOLDER = "Año 100% #1?"
+"""People do give names like this one to their folders, and each character means something in an address."""
 
 
 @pytest.fixture
@@ -22,7 +24,7 @@ def clock() -> ManualClock:
 
 @pytest.fixture
 def runtime(tmp_path: Path, clock: ManualClock) -> Iterator[Runtime]:
-    with open_runtime(profile=Profile.LIGHT, paths=Paths(tmp_path), clock=clock) as runtime:
+    with open_runtime(profile=Profile.LIGHT, paths=Paths(tmp_path / FOLDER), clock=clock) as runtime:
         yield runtime
 
 

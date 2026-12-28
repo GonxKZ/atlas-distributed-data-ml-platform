@@ -11,6 +11,7 @@ from sqlalchemy import select, text
 
 import atlas.lake.api as lake_api
 from atlas.core import control
+from atlas.core.addresses import sqlite
 from atlas.core.clock import DAY, ManualClock, to_datetime, utc_day
 from atlas.core.errors import ConfigurationError
 from atlas.core.settings import Paths, Profile
@@ -44,6 +45,11 @@ def test_migrating_twice_changes_nothing(runtime: Runtime) -> None:
     heads = {name: runtime.lake.head(name) for name in expected}
     assert migrate(runtime) == ()
     assert {name: runtime.lake.head(name) for name in expected} == heads
+
+
+def test_nothing_is_written_outside_the_folder_whatever_its_name_is(runtime: Runtime) -> None:
+    migrate(runtime)
+    assert list(runtime.paths.home.parent.iterdir()) == [runtime.paths.home]
 
 
 def test_an_older_control_table_is_refused_and_not_used_by_half(runtime: Runtime) -> None:
@@ -100,7 +106,7 @@ def test_expiry_never_cuts_the_way_to_the_last_commit_of_the_stream(tables: Runt
 
 
 def test_a_table_that_is_not_ours_is_left_alone(tables: Runtime) -> None:
-    catalog = SqlCatalog("atlas", uri=f"sqlite:///{tables.paths.lake}/catalog.db", warehouse=tables.paths.lake.as_uri())
+    catalog = SqlCatalog("atlas", uri=sqlite(tables.paths.lake / "catalog.db"), warehouse=str(tables.paths.lake))
     catalog.create_table("gold.visitor", columns(("n", pa.int64())))
     line = next(line for line in maintain(tables, utc_day(tables.clock.now())) if line.table == "gold.visitor")
     assert line.skipped is not None

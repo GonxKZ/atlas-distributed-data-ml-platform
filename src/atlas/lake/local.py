@@ -18,6 +18,7 @@ from pyiceberg.table.refs import SnapshotRefType
 from pyiceberg.table.snapshots import Snapshot as StoredSnapshot
 from pyiceberg.transforms import DayTransform, IdentityTransform
 
+from atlas.core.addresses import sqlite
 from atlas.core.clock import DAY, MILLISECOND, Clock, Micros
 from atlas.core.errors import ConfigurationError, ConflictError
 from atlas.core.ports import ByContent, Numbered, RefMove, Snapshot
@@ -54,7 +55,7 @@ class LocalLake:
         folder = folder.resolve()
         folder.mkdir(parents=True, exist_ok=True)
         self._clock = clock
-        self._catalog = SqlCatalog("atlas", uri=f"sqlite:///{folder}/catalog.db", warehouse=folder.as_uri())
+        self._catalog = SqlCatalog("atlas", uri=sqlite(folder / "catalog.db"), warehouse=str(folder))
 
     def ensure(self, spec: TableSpec) -> None:
         """Create the table or add its new columns. Any other difference is refused, also the ones Iceberg would accept."""

@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import create_engine, select, text
 
 import atlas.ingestion.api as ingestion_api
+from atlas.core.addresses import sqlite
 from atlas.core.clock import DAY, HOUR, ManualClock
 from atlas.core.contracts import read_contract
 from atlas.core.control import check_results, extraction_marks, task_runs
@@ -145,7 +146,7 @@ def test_a_source_that_changes_the_name_of_a_column_without_saying_it_is_stopped
 
 
 def test_a_wrong_row_that_is_read_again_because_of_the_overlap_is_noted_once(runtime: Runtime, company: Company, clock: ManualClock) -> None:
-    engine = create_engine(f"sqlite:///{runtime.paths.feed}/company.db")
+    engine = create_engine(sqlite(runtime.paths.feed / "company.db"))
     with engine.begin() as connection:
         connection.execute(text("update orders set distance_km = 4500 where parcel_id = (select max(parcel_id) from orders)"))
     engine.dispose()

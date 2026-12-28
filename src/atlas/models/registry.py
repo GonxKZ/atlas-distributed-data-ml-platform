@@ -16,6 +16,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any, Final
 
+from atlas.core.addresses import sqlite
 from atlas.core.errors import ConfigurationError
 from atlas.core.features import FeatureService
 from atlas.core.models import MODEL, Candidate, Recipe
@@ -36,7 +37,7 @@ class Registry:
 
     @property
     def _address(self) -> str:
-        return f"sqlite:///{self._home}/mlflow.db"
+        return sqlite(self._home / "mlflow.db")
 
     @cached_property
     def _client(self) -> Any:

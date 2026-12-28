@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from sqlalchemy import Engine, MetaData, Table, create_engine, select
 from sqlalchemy.exc import SQLAlchemyError
 
+from atlas.core.addresses import sqlite
 from atlas.core.clock import Micros, to_datetime
 from atlas.core.contracts import read_contract
 from atlas.core.errors import ConfigurationError
@@ -66,4 +67,4 @@ def _address(paths: Paths) -> str:
     file = paths.feed / "company.db"
     if not file.is_file():
         raise ConfigurationError("there is no database of the company: set ATLAS_SOURCES_COMPANY_URL or start the simulator")
-    return f"sqlite:///{file.resolve()}"
+    return sqlite(file)

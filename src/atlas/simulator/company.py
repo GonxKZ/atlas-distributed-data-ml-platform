@@ -19,6 +19,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from sqlalchemy import Column, Float, Integer, MetaData, String, Table, create_engine, insert
 
+from atlas.core.addresses import sqlite
 from atlas.core.clock import DAY, HOUR, Micros, to_datetime, utc_day
 from atlas.core.control import Instant
 from atlas.core.errors import ConfigurationError
@@ -79,7 +80,7 @@ class SimulatedCompany:
         self._again: list[tuple[int, bytes]] = []
         """Messages whose acknowledgement the gateway did not see. They go again with the next ones."""
         self._claim_folder()
-        self._database = create_engine(f"sqlite:///{self._feed.resolve()}/company.db")
+        self._database = create_engine(sqlite(self._feed / "company.db"))
         _COMPANY.create_all(self._database)
         self._versions, self._shown = _versions(world), 0
         self._write_history()

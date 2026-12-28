@@ -17,6 +17,7 @@ from typing import Any, cast
 from pydantic_settings import SettingsConfigDict
 from sqlalchemy import Engine, create_engine, insert
 
+from atlas.core.addresses import sqlite
 from atlas.core.clock import Clock, Micros, SystemClock, to_datetime
 from atlas.core.control import task_runs
 from atlas.core.errors import ConfigurationError
@@ -125,7 +126,7 @@ def _open_control(profile: Profile, paths: Paths) -> Engine:
         raise ConfigurationError("the full profile has no control database yet")
     paths.state.mkdir(parents=True, exist_ok=True)
     # SQLite has no schemas, and two writers wait for each other instead of failing at once.
-    engine = create_engine(f"sqlite:///{paths.state.resolve()}/control.db", connect_args={"timeout": 60})
+    engine = create_engine(sqlite(paths.state / "control.db"), connect_args={"timeout": 60})
     return engine.execution_options(schema_translate_map={"control": None})
 
 

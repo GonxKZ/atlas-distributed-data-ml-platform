@@ -10,6 +10,7 @@ from typing import cast
 
 import pytest
 
+from atlas.core.addresses import sqlite
 from atlas.core.clock import DAY, HOUR, MINUTE, ManualClock, Micros, from_datetime, to_datetime, utc_day
 from atlas.core.errors import ConfigurationError
 from atlas.core.plugins import discover
@@ -127,7 +128,7 @@ def test_without_its_files_a_source_says_so(tmp_path: Path) -> None:
 def test_the_address_of_the_database_is_a_secret(monkeypatch: pytest.MonkeyPatch, runtime: Runtime, company: Company, spec: WorldSpec) -> None:
     company.advance(runtime.events, spec.live_from)
     elsewhere = replace(runtime.paths, home=runtime.paths.home / "empty")
-    monkeypatch.setenv("ATLAS_SOURCES_COMPANY_URL", f"sqlite:///{runtime.paths.feed}/company.db")
+    monkeypatch.setenv("ATLAS_SOURCES_COMPANY_URL", sqlite(runtime.paths.feed / "company.db"))
     assert "company.db" not in str(SourceSettings())
     (piece,) = _pieces("orders", elsewhere, None, spec.live_from)
     assert list(CONNECTORS["orders"].read(elsewhere, piece))
