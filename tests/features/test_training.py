@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 import numpy as np
@@ -50,14 +50,14 @@ def _asked(name: str, at: Micros, **more: object) -> dict[str, object]:
     return row | more
 
 
-def _publish(runtime: Runtime, rows: list[dict[str, object]], rates: list[tuple[int, Micros, float]] = []) -> int:  # noqa: B006
+def _publish(runtime: Runtime, rows: list[dict[str, object]], rates: Sequence[tuple[int, Micros, float]] = ()) -> int:
     lake = runtime.lake
     head = put(lake, TRAINING, rows)
     snapshots = {TRAINING.name: head, "gold.labels": put(lake, SPECS["gold.labels"], [])}
     for name, spec in STATES.items():
         states = [
             {"key": key, "event_at": to_datetime(at), "revision": 0, "available_at": to_datetime(at + 30 * MINUTE), "late_rate_28d": value}
-            for key, at, value in (rates if name == "courier_history_v1" else [])
+            for key, at, value in (rates if name == "courier_history_v1" else ())
         ]
         states_table = type(spec)(f"gold.{name}_states", spec.schema, spec.key, "dbt")
         snapshots[states_table.name] = put(lake, states_table, states)
