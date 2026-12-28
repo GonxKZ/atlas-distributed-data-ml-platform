@@ -152,6 +152,8 @@ def _facts(runtime: Runtime) -> Bench:
     asked = [parcel for parcel in PARCELS if parcel.decision]
     records = [bench.prediction(parcel, parcel.decision or Decision.KEEP) for parcel in asked]
     records += [bench.prediction(parcel, Decision.KEEP, shadow_of=f"answer {parcel.name}") for parcel in asked]
+    # The service forgets a request after a week. Whoever uses its id again gets another answer.
+    records.append(records[0].model_copy(update={"prediction_id": "answer again", "requested_at": bench.until - HOUR, "decision": Decision.KEEP}))
     runtime.lake.append("gold.predictions", records_table(records))
     return bench
 

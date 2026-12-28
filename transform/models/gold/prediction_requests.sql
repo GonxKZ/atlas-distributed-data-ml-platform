@@ -1,5 +1,6 @@
 -- One row for each request: the one that was answered or, if nobody asked, the one that would have been made when the
 -- parcel was loaded, with the version of the order that was known then. Using a later one would be a small leak.
+-- The service forgets an id after a week, so whoever repeats it later gets another answer. Only the first one counts.
 with asked as (
   select request_id, parcel_id, hub_id, courier_id, zone_id, requested_at,
          cast(request_inputs['promised_at'] as timestamp with time zone) as promised_at,
@@ -7,6 +8,7 @@ with asked as (
          request_inputs['parcel_type'] as parcel_type, decision
   from {{ source('gold', 'predictions') }}
   where shadow_of is null and requested_at < {{ until() }}
+  qualify row_number() over (partition by request_id order by requested_at, prediction_id) = 1
 ), known as (
   select deliveries.parcel_id, orders.hub_id, orders.courier_id, orders.zone_id, deliveries.loaded_at, orders.promised_at,
          orders.distance_km, orders.parcel_type,
