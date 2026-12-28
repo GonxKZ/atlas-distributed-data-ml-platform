@@ -1,0 +1,15 @@
+{
+  "type": "record",
+  "name": "Scan",
+  "namespace": "atlas.parcel",
+  "doc": "A parcel scan or the heartbeat of a hub. A published file never changes: a new version is the next number.",
+  "fields": [
+    {"name": "event_id", "type": "string", "doc": "Chosen by the gateway and stored on its disk before the first attempt to send it."},
+    {"name": "event_type", "type": "string", "doc": "A string and not an enum, so that a new type does not break old readers. The rules list the valid ones."},
+    {"name": "event_time", "type": {"type": "long", "logicalType": "timestamp-micros"}, "doc": "When the scan happened, by the clock of the scanner."},
+    {"name": "hub_id", "type": "int"},
+    {"name": "scanner_id", "type": "string"},
+    {"name": "courier_id", "type": ["null", "int"], "default": null, "doc": "Empty in what happens to the hub and not to a parcel."},
+    {"name": "parcel_id", "type": ["null", "string"], "default": null}
+  ]
+}

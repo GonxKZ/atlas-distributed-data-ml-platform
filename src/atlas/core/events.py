@@ -5,9 +5,14 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Protocol
+from typing import Final, Protocol
 
 from atlas.core.clock import Micros
+
+SCANS: Final = "parcel.scans"
+"""Topic of the parcel scans, and folder of its schemas."""
+PARTITIONS: Final = 6
+"""The scans of a hub always go to partition ``hub_id % PARTITIONS``, so they keep their order."""
 
 
 class RejectionCode(StrEnum):
