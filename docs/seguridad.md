@@ -13,10 +13,10 @@ Cómo avisar de un fallo está en [SECURITY.md](../SECURITY.md). Esta página cu
 |---|---|---|---|
 | Mensajes | Mandar algo que rompa el lector o que no quepa en memoria | Hay un tamaño máximo y una lista cerrada de esquemas. Lo que no se entiende se guarda con su motivo, y la lectura sigue | `test_no_content_makes_the_decoder_fail` |
 | Mensajes | Poner una fecha futura para que las lecturas de los demás parezcan tardías | Se rechazan | `test_every_reason_to_reject_a_message_has_its_code` |
-| Ficheros recibidos | Dejar un enlace a un fichero ajeno, o una tubería que no acaba nunca | Solo se leen ficheros normales | `test_what_is_not_a_plain_file_is_refused` |
-| Ficheros recibidos | Mandar uno enorme | Hay un tamaño máximo, que se mira antes de abrirlo | `test_a_file_that_would_not_fit_in_memory_is_not_opened` |
+| Ficheros recibidos | Dejar un enlace a un fichero ajeno, o una tubería que no acaba nunca | Solo se leen ficheros normales, y se mira lo que se ha abierto y no su nombre | `test_what_is_not_a_plain_file_is_refused` |
+| Ficheros recibidos | Mandar uno enorme | Hay un tamaño máximo, que se mira antes de leerlo | `test_a_file_that_would_not_fit_in_memory_is_not_read` |
 | Ficheros recibidos | Mandar uno roto a propósito | Se rechaza por su nombre | `test_a_file_that_nobody_can_read_is_refused_by_its_name` |
-| Ficheros recibidos | Cambiarlo mientras se carga | Se compara su huella, y no se carga | `test_a_piece_whose_file_changed_after_it_was_offered_is_not_read` |
+| Ficheros recibidos | Cambiarlo mientras se carga, por otro contenido o por un enlace o una tubería | Se compara su huella y se vuelve a mirar qué es, y no se carga | `test_a_piece_whose_file_changed_after_it_was_offered_is_not_read`, `test_a_file_that_becomes_something_else_after_it_was_offered_is_not_read` |
 | Filas de una fuente | Colar valores imposibles, o cambiar una columna por otra | Cada fila se compara con su contrato. Si hay demasiadas malas, no entra ninguna | `test_a_piece_with_too_many_wrong_rows_does_not_enter_until_somebody_fixes_it` |
 | Peticiones de predicción | Mandar textos que parezcan órdenes de SQL, unidades equivocadas o fechas sin zona | Las consultas llevan parámetros, y la petición se valida entera antes de hacer nada | `test_text_that_looks_like_an_order_is_only_text`, `test_a_request_out_of_the_contract_is_refused_and_leaves_nothing` |
 | Modelos guardados | Cambiar el fichero de un modelo por otro que se aproveche de un fallo al abrirse | Se compara la huella que apuntó el entrenamiento antes de abrir nada, y ningún formato de los que se usan ejecuta código | `test_a_file_that_somebody_changed_in_the_store_is_not_loaded`, `test_loading_a_model_runs_nothing` |

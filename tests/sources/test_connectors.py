@@ -152,7 +152,30 @@ def test_what_is_not_a_plain_file_is_refused(tmp_path: Path, what: str) -> None:
         _pieces("rates", Paths(tmp_path), None, MINUTE)
 
 
-def test_a_file_that_would_not_fit_in_memory_is_not_opened(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("what", NOT_FILES)
+def test_a_file_that_becomes_something_else_after_it_was_offered_is_not_read(tmp_path: Path, what: str) -> None:
+    """Every piece is offered before the first one is read, so somebody has time to change the others."""
+    file = _left(tmp_path, "rates")
+    file.write_text("parcel_type\n", encoding="utf-8")
+    (piece,) = _pieces("rates", Paths(tmp_path), None, MINUTE)
+    file.unlink()
+    NOT_FILES[what](file)
+    with pytest.raises(RefusedError, match="from-outside"):
+        list(CONNECTORS["rates"].read(Paths(tmp_path), piece))
+
+
+def test_a_file_that_grows_after_it_was_offered_is_not_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    file = _left(tmp_path, "rates")
+    file.write_text("parcel_type\n", encoding="utf-8")
+    (piece,) = _pieces("rates", Paths(tmp_path), None, MINUTE)
+    monkeypatch.setenv("ATLAS_SOURCES_LARGEST_FILE_MB", "1")
+    with file.open("wb") as empty:
+        empty.truncate((1 << 20) + 1)
+    with pytest.raises(RefusedError, match=r"from-outside.*ATLAS_SOURCES_LARGEST_FILE_MB"):
+        list(CONNECTORS["rates"].read(Paths(tmp_path), piece))
+
+
+def test_a_file_that_would_not_fit_in_memory_is_not_read(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     file = _left(tmp_path, "rates")
     monkeypatch.setenv("ATLAS_SOURCES_LARGEST_FILE_MB", "1")
     with file.open("wb") as empty:

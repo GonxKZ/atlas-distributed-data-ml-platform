@@ -23,7 +23,7 @@ Cada módulo lee las suyas del entorno, con el nombre `ATLAS_<MÓDULO>_<AJUSTE>`
 | `ATLAS_RUNTIME_PROFILE` | `light` | El perfil |
 | `ATLAS_RUNTIME_HOME` | `data`, en la raíz del repositorio | La carpeta con todo lo que escribe el perfil ligero |
 | `ATLAS_SOURCES_COMPANY_URL` | la base que deja el simulador | Dirección de la base de datos de pedidos, como la escribe SQLAlchemy. Es un secreto, porque lleva la contraseña |
-| `ATLAS_SOURCES_LARGEST_FILE_MB` | `256` | Tamaño máximo de un fichero recibido. Los que pasan no se abren |
+| `ATLAS_SOURCES_LARGEST_FILE_MB` | `256` | Tamaño máximo de un fichero recibido. Los que pasan no se leen |
 | `ATLAS_INGESTION_REJECTED_SHARE` | `0.05` | Parte de filas malas que se admite en un envío. Por encima no entra ninguna, porque lo que ha cambiado es la fuente |
 | `ATLAS_MODELS_SHADOW_HOURS` | `24` | Horas que un candidato puntúa peticiones reales, sin responderlas, antes de poder aprobarse |
 | `ATLAS_MODELS_GIT_COMMIT` | el del clon | El commit que se apunta al entrenar. La imagen lo trae puesto, porque dentro no hay Git |

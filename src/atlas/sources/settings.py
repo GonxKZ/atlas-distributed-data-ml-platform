@@ -14,4 +14,4 @@ class SourceSettings(ModuleSettings):
     company_url: SecretStr | None = None
     """Address of the database, as SQLAlchemy writes it. Without it, the one that the simulated company left in its folder."""
     largest_file_mb: PositiveInt = 256
-    """A file is read whole. One that is larger than this is refused before it is opened."""
+    """A file is read whole. One that is larger than this is refused before it is read."""
