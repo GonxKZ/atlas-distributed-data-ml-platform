@@ -1,22 +1,38 @@
 """The ports of one installation, and the wrapper that every step of the platform goes through.
 
-``open_runtime`` is missing here: the first package writes it, with the five functions that build the ports.
+Every port is built by one function of the module that owns it, and not before somebody uses it: opening an installation
+loads no library, and in the full profile the ports that do not exist yet only fail for whoever needs them.
 """
 
 from __future__ import annotations
 
 import time
-from collections.abc import Generator, Sequence
-from contextlib import contextmanager
+from collections.abc import Callable, Generator, Sequence
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, field
+from pathlib import Path
+from threading import Lock
+from typing import Any, cast
 
-from sqlalchemy import Engine, insert
+from pydantic_settings import SettingsConfigDict
+from sqlalchemy import Engine, create_engine, insert
 
-from atlas.core.clock import Clock, Micros, to_datetime
+from atlas.core.clock import Clock, Micros, SystemClock, to_datetime
 from atlas.core.control import task_runs
+from atlas.core.errors import ConfigurationError
 from atlas.core.lineage import DatasetRef, LineageEmitter, lineage_run
 from atlas.core.ports import EventLog, Lake, Locks, OnlineStore
-from atlas.core.settings import Paths, Profile
+from atlas.core.settings import ROOT, ModuleSettings, Paths, Profile
+
+
+class RuntimeSettings(ModuleSettings):
+    """Which installation to open."""
+
+    model_config = SettingsConfigDict(env_prefix="ATLAS_RUNTIME_")
+
+    profile: Profile = Profile.LIGHT
+    home: Path = ROOT / "data"
+    """Folder of the light profile, and where the full one leaves what it can throw away."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -32,6 +48,85 @@ class Runtime:
     events: EventLog
     locks: Locks
     lineage: LineageEmitter
+
+
+@contextmanager
+def open_runtime(*, profile: Profile | None = None, paths: Paths | None = None, clock: Clock | None = None) -> Generator[Runtime]:
+    """The installation that the environment describes, except for what the caller decides."""
+    settings = RuntimeSettings()
+    profile, paths, clock = profile or settings.profile, paths or Paths(settings.home), clock or SystemClock()
+
+    def lake() -> Lake:
+        from atlas.lake.api import open_lake
+
+        return open_lake(profile, paths, clock)
+
+    def locks() -> Locks:
+        from atlas.lake.api import open_locks
+
+        return open_locks(profile, paths, control)
+
+    def online() -> OnlineStore:
+        from atlas.features.api import open_online_store
+
+        return open_online_store(profile, paths, clock)
+
+    def events() -> EventLog:
+        from atlas.events.api import open_event_log
+
+        return open_event_log(profile, paths, clock)
+
+    def lineage() -> LineageEmitter:
+        from atlas.lineage.api import open_emitter
+
+        return open_emitter(control)
+
+    with ExitStack() as stack:
+        control = _on_first_use(stack, lambda: _open_control(profile, paths), close="dispose")
+        yield Runtime(
+            profile,
+            paths,
+            clock,
+            _on_first_use(stack, lake),
+            control,
+            _on_first_use(stack, online, close="close"),
+            _on_first_use(stack, events, close="close"),
+            _on_first_use(stack, locks),
+            _on_first_use(stack, lineage),
+        )
+
+
+class _FirstUse:
+    """Takes the place of a port, and builds it when it is asked for the first thing."""
+
+    def __init__(self, build: Callable[[], object]) -> None:
+        self._build, self._port, self._building = build, None, Lock()
+
+    def __getattr__(self, name: str) -> Any:
+        with self._building:
+            if self._port is None:
+                self._port = self._build()
+        return getattr(self._port, name)
+
+    def _finish(self, close: str) -> None:
+        if self._port is not None:
+            getattr(self._port, close)()
+
+
+def _on_first_use[T](stack: ExitStack, build: Callable[[], T], *, close: str | None = None) -> T:
+    port = _FirstUse(build)
+    if close is not None:
+        stack.callback(port._finish, close)  # pyright: ignore[reportPrivateUsage]
+    return cast("T", port)
+
+
+def _open_control(profile: Profile, paths: Paths) -> Engine:
+    if profile is Profile.FULL:
+        raise ConfigurationError("the full profile has no control database yet")
+    paths.state.mkdir(parents=True, exist_ok=True)
+    # SQLite has no schemas, and two writers wait for each other instead of failing at once.
+    engine = create_engine(f"sqlite:///{paths.state.resolve()}/control.db", connect_args={"timeout": 60})
+    return engine.execution_options(schema_translate_map={"control": None})
 
 
 @dataclass(slots=True)

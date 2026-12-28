@@ -1,18 +1,22 @@
-"""The wrapper of every step: one line per run, its lineage, and the reason of a failure untouched."""
+"""The ports of an installation, and the wrapper of every step: one line per run, its lineage, and the reason of a failure untouched."""
 
 from __future__ import annotations
 
+import subprocess
+import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, cast
 
 import pytest
-from sqlalchemy import create_engine, select
+from sqlalchemy import create_engine, insert, select
 
 from atlas.core import control
-from atlas.core.clock import ManualClock, to_datetime
+from atlas.core.clock import ManualClock, SystemClock, to_datetime
+from atlas.core.errors import ConfigurationError
 from atlas.core.lineage import LineageEvent, RunState, source, table
-from atlas.core.settings import Paths, Profile
-from atlas.runtime import Runtime, step
+from atlas.core.settings import ROOT, Paths, Profile
+from atlas.runtime import Runtime, open_runtime, step
 
 T0 = 1_780_000_000_000_000
 
@@ -62,3 +66,63 @@ def test_losing_the_database_does_not_hide_the_first_error(tmp_path: Path) -> No
     with pytest.raises(KeyError, match="orders") as caught, step(runtime, "ingest"):
         raise KeyError("orders")
     assert "could not be recorded" in caught.value.__notes__[0]
+
+
+def test_the_light_profile_is_a_folder(tmp_path: Path) -> None:
+    clock = ManualClock(T0)
+    for _ in range(2):  # whatever one process leaves, the next one finds
+        with open_runtime(profile=Profile.LIGHT, paths=Paths(tmp_path), clock=clock) as runtime:
+            control.CONTROL.create_all(runtime.control)
+            with runtime.locks.hold("anything", wait=False), step(runtime, "try"):
+                runtime.events.send("topic", 0, b"", b"message", {})
+            assert runtime.lake.names() == ()
+    with open_runtime(profile=Profile.LIGHT, paths=Paths(tmp_path), clock=clock) as runtime:
+        assert len(runtime.events.read("topic", {0: 0}, 10)) == 2, "closing sends what was queued"
+        with runtime.control.connect() as connection:
+            assert len(connection.execute(select(control.task_runs)).all()) == 2
+            assert len(connection.execute(select(control.lineage_events)).all()) == 4
+
+
+def test_opening_loads_no_library_of_any_port(tmp_path: Path) -> None:
+    code = (
+        "import sys; from pathlib import Path; from atlas.core.settings import Paths; from atlas.runtime import open_runtime\n"
+        f"with open_runtime(paths=Paths(Path({str(tmp_path)!r}))): print(sorted({{'pyiceberg', 'feast', 'fastavro', 'pandas'}} & set(sys.modules)))"
+    )
+    assert subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout == "[]\n"
+
+
+USES: list[Callable[[Runtime], object]] = [
+    lambda runtime: runtime.lake.names(),
+    lambda runtime: runtime.locks.hold("anything", wait=False),
+    lambda runtime: runtime.online.read(cast("Any", None), []),
+    lambda runtime: runtime.events.flush(1),
+    lambda runtime: runtime.control.connect(),
+]
+
+
+@pytest.mark.parametrize("use", USES)
+def test_a_port_that_the_full_profile_does_not_have_yet_fails_when_it_is_used(tmp_path: Path, use: Callable[[Runtime], object]) -> None:
+    with open_runtime(profile=Profile.FULL, paths=Paths(tmp_path)) as runtime, pytest.raises(ConfigurationError, match="full profile"):
+        use(runtime)
+
+
+def test_the_environment_says_which_installation_to_open(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ATLAS_RUNTIME_PROFILE", "full")
+    monkeypatch.setenv("ATLAS_RUNTIME_HOME", str(tmp_path / "home"))
+    with open_runtime() as runtime:
+        assert (runtime.profile, runtime.paths.home) == (Profile.FULL, tmp_path / "home")
+        assert isinstance(runtime.clock, SystemClock)
+    monkeypatch.undo()
+    with open_runtime(clock=ManualClock(T0), profile=Profile.FULL) as runtime:
+        assert runtime.paths.home == ROOT / "data"
+
+
+def test_a_line_of_one_installation_is_not_seen_from_another(tmp_path: Path) -> None:
+    line = {"source": "orders", "mark": "1", "updated_at": to_datetime(T0)}
+    with open_runtime(paths=Paths(tmp_path / "a")) as first, open_runtime(paths=Paths(tmp_path / "b")) as second:
+        for runtime in (first, second):
+            control.CONTROL.create_all(runtime.control)
+        with first.control.begin() as connection:
+            connection.execute(insert(control.extraction_marks), [line])
+        with second.control.connect() as connection:
+            assert connection.execute(select(control.extraction_marks)).all() == []
