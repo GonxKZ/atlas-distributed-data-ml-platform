@@ -107,8 +107,9 @@ def test_the_same_request_gets_the_same_answer(ready: Runtime, known: TrainingSe
     with open_predictor(ready) as another:
         assert another.predict(request()) == answer, "also after a restart"
         assert another.predict(request(2)).version != first
-        with pytest.raises(ConflictError, match="P000001"):
+        with pytest.raises(ConflictError, match="another parcel") as refused:
             another.predict(request(1, parcel_id="P000999"))
+        assert "P000001" not in str(refused.value), "whoever tries an id does not learn whose it was"
     assert len(written(ready)) == 2
 
 

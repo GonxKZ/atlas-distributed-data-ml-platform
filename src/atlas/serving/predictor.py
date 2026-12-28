@@ -98,7 +98,7 @@ class Predictor:
             return None
         record = PredictionRecord.model_validate(row)
         if record.parcel_id != request.parcel_id:
-            raise ConflictError(f"{request.request_id} already asked for the parcel {record.parcel_id}")
+            raise ConflictError(f"{request.request_id} already asked for another parcel")
         return _seen(record)
 
     def _answers(self, state: _State, request: PredictionRequest, now: Micros, begun: float) -> list[PredictionRecord]:
