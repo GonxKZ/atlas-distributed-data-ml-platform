@@ -57,7 +57,7 @@ jobs:
           version: 0.12.16
           enable-cache: false
       - run: uv sync --upgrade
-      - run: uv run --no-sync pytest --docker --numprocesses auto --dist loadgroup
+      - run: uv run --no-sync pytest --docker --numprocesses logical --dist loadgroup
       - if: failure()
         run: git diff --stat uv.lock && uv pip list
 
@@ -75,4 +75,4 @@ jobs:
           version: 0.12.16
           enable-cache: false
       - run: uv sync --frozen --no-cache
-      - run: uv run --no-sync pytest --docker --numprocesses auto --dist loadgroup
+      - run: uv run --no-sync pytest --docker --numprocesses logical --dist loadgroup

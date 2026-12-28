@@ -28,7 +28,7 @@ uv run atlas demo --seed 7
 
 La orden inventa sesenta días de la empresa y los pasa por la plataforma entera en un solo proceso, con el reloj simulado. Los 58 primeros son historia y se cargan de golpe. Los dos últimos se viven de media hora en media hora: llegan lecturas, se calculan y publican variables, y alguien pregunta por cada paquete que se carga.
 
-El CI ejecuta estas mismas órdenes en cada cambio. En una máquina de GitHub con cuatro núcleos, el recorrido tardó 83 segundos y terminó con este resumen (commit `9547a5b`):
+El CI ejecuta estas mismas órdenes en cada cambio. En una máquina de GitHub, el recorrido tardó 83 segundos y terminó con este resumen (commit `9547a5b`):
 
 ```text
 seed 7, 60 days of 300 parcels (a reduced mode)

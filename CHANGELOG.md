@@ -5,4 +5,4 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-Each package of work leaves its lines in [`changes/`](changes/). `python tools/changelog.py join` brings them here.
+Each package of work leaves its lines in [`changes/`](changes/). `python3 tools/changelog.py join` brings them here.
