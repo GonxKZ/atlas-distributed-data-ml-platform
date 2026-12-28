@@ -1,0 +1,41 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: 0c0a5c34-6a83-4a52-9d2b-6f2a3b1f7a04
+name: parcel.scans
+version: 1.0.0
+status: active
+domain: company
+description:
+  purpose: One message for each scan of a parcel, for each incident of a hub and for each heartbeat of its gateway.
+  limitations: >-
+    A message can arrive twice, out of order and hours late, and the clock of a scanner can be wrong. Only the broker
+    stamps the time of arrival.
+team:
+  name: company
+servers:
+  - {server: company, type: kafka, host: "kafka:9092", format: avro}
+schema:
+  - name: parcel_scan
+    physicalName: parcel.scans
+    physicalType: topic
+    logicalType: object
+    properties:
+      - name: event_id
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        logicalTypeOptions: {minLength: 1, maxLength: 64}
+        description: The source writes it before the first attempt to send, so that a retry does not become another scan.
+      - name: event_type
+        logicalType: string
+        required: true
+        enum: [{value: loaded}, {value: out_for_delivery}, {value: incident}, {value: delivered}, {value: failed}, {value: heartbeat}]
+      - {name: event_time, logicalType: timestamp, required: true, description: When it happened according to the scanner.}
+      - {name: hub_id, logicalType: integer, required: true, logicalTypeOptions: {format: i32, minimum: 1, maximum: 1000000}}
+      - {name: scanner_id, logicalType: string, required: true}
+      - {name: courier_id, logicalType: integer, required: false, logicalTypeOptions: {format: i32}}
+      - {name: parcel_id, logicalType: string, required: false}
+slaProperties:
+  - {property: retention, value: 7, unit: d}
+  - {property: latency, value: 1, unit: h, element: parcel_scan.event_time}

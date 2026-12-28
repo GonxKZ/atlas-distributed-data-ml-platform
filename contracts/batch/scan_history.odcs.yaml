@@ -1,0 +1,34 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: 0c0a5c34-6a83-4a52-9d2b-6f2a3b1f7a03
+name: scan_history
+version: 1.0.0
+status: active
+domain: company
+description:
+  purpose: Scans that the company uploaded before the platform existed.
+  limitations: Its columns keep the names of the old system. It is loaded once and does not grow.
+  usage: Silver gives the columns the names of the topic parcel.scans.
+team:
+  name: company
+servers:
+  - {server: company, type: local, path: scan_history/*.parquet, format: parquet}
+schema:
+  - name: scan_history
+    physicalName: bronze.scan_history
+    physicalType: file
+    logicalType: object
+    properties:
+      - {name: scan_id, logicalType: string, required: true, primaryKey: true, primaryKeyPosition: 1, logicalTypeOptions: {minLength: 1, maxLength: 64}}
+      - name: scan_type
+        logicalType: string
+        required: true
+        enum: [{value: loaded}, {value: out_for_delivery}, {value: incident}, {value: delivered}, {value: failed}]
+      - {name: scanned_at, logicalType: timestamp, required: true}
+      - {name: depot_id, logicalType: integer, required: true, logicalTypeOptions: {format: i32, minimum: 1}}
+      - {name: device_id, logicalType: string, required: true}
+      - {name: driver_id, logicalType: integer, required: false, logicalTypeOptions: {format: i32, minimum: 1}}
+      - {name: package_id, logicalType: string, required: false}
+      - {name: uploaded_at, logicalType: timestamp, required: true}
+slaProperties:
+  - {property: retention, value: 365, unit: d}

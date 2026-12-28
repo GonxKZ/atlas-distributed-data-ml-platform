@@ -1,0 +1,71 @@
+"""Files that the company leaves in a folder."""
+
+from __future__ import annotations
+
+import csv
+import hashlib
+import io
+import re
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
+from itertools import takewhile
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from atlas.core.clock import Micros
+from atlas.core.errors import ConfigurationError
+from atlas.core.ports import Piece, Repeats
+from atlas.core.settings import Paths
+
+_DECIMAL_COMMA = re.compile(r"-?\d+,\d+")
+
+type Rows = Iterator[Mapping[str, object]]
+
+
+@dataclass(frozen=True, slots=True)
+class Files:
+    """Every file is a piece, called by its name and its digest.
+
+    The mark is a digest of all the files up to one, in the order of their names. If one of them changes, or a file with
+    an earlier name arrives late, no mark matches any more: all of them are offered again, and the lake recognises by
+    their digest those that it already has.
+    """
+
+    name: str
+    version: str
+    contract: str
+    folder: str
+    rows: Callable[[bytes], Rows]
+    """What to do with the content of a file."""
+    repeats: Repeats = Repeats.SAME
+
+    def pieces(self, paths: Paths, mark: str | None, now: Micros) -> Iterator[Piece]:
+        folder = paths.feed / self.folder
+        if not folder.is_dir():
+            raise ConfigurationError(f"the company has not left the folder {self.folder}")
+        chain, found = "", list[Piece]()
+        for path in sorted(path for path in folder.iterdir() if path.suffix != ".part"):
+            identity = f"{path.name}:{hashlib.sha256(path.read_bytes()).hexdigest()}"
+            chain = hashlib.sha256(f"{chain}/{identity}".encode()).hexdigest()
+            found.append(Piece(identity, chain))
+        done = len(list(takewhile(lambda piece: piece.mark != mark, found)))
+        yield from found if done == len(found) else found[done + 1 :]
+
+    def read(self, paths: Paths, piece: Piece) -> Rows:
+        name, digest = piece.identity.rsplit(":", 1)
+        content = (paths.feed / self.folder / name).read_bytes()
+        if hashlib.sha256(content).hexdigest() != digest:
+            raise ConfigurationError(f"{name} changed while it was being loaded: the next reading will take it whole")
+        return self.rows(content)
+
+
+def from_spreadsheet(content: bytes) -> Rows:
+    """CSV as a spreadsheet in Spanish writes it: semicolons between columns, and a comma for the decimals."""
+    for row in csv.DictReader(io.StringIO(content.decode("utf-8-sig")), delimiter=";"):
+        yield {name: value.replace(",", ".") if value and _DECIMAL_COMMA.fullmatch(value) else value for name, value in row.items()}
+
+
+def from_parquet(content: bytes) -> Rows:
+    for batch in pq.ParquetFile(pa.BufferReader(content)).iter_batches():  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        yield from batch.to_pylist()  # pyright: ignore[reportUnknownMemberType]

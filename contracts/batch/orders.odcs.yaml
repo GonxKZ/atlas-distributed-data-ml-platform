@@ -1,0 +1,52 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: 0c0a5c34-6a83-4a52-9d2b-6f2a3b1f7a01
+name: orders
+version: 1.0.0
+status: active
+domain: company
+description:
+  purpose: Orders of the parcel company, with what is known of each one before its delivery.
+  limitations: >-
+    The database keeps the last version of an order and forgets the others. A long transaction can show today a row
+    dated up to 90 minutes ago.
+  usage: Bronze keeps every version that it has seen. The key includes the date of the version.
+team:
+  name: company
+servers:
+  - {server: company, type: postgresql, host: company, port: 5432, database: company, schema: public}
+schema:
+  - name: orders
+    physicalName: bronze.orders
+    physicalType: table
+    logicalType: object
+    properties:
+      - {name: parcel_id, logicalType: string, required: true, primaryKey: true, primaryKeyPosition: 1, logicalTypeOptions: {minLength: 1, maxLength: 32}}
+      - {name: hub_id, logicalType: integer, required: true, logicalTypeOptions: {format: i32, minimum: 1}}
+      - {name: courier_id, logicalType: integer, required: true, logicalTypeOptions: {format: i32, minimum: 1}}
+      - {name: zone_id, logicalType: integer, required: true, logicalTypeOptions: {format: i32, minimum: 1}}
+      - name: parcel_type
+        logicalType: string
+        required: true
+        enum: [{value: envelope}, {value: small}, {value: medium}, {value: large}, {value: pallet}]
+      - name: distance_km
+        logicalType: number
+        required: true
+        logicalTypeOptions: {minimum: 0, maximum: 200}
+        description: Kilometres. The upper limit catches a source that starts to send metres.
+      - {name: promised_at, logicalType: timestamp, required: true, logicalTypeOptions: {defaultTimezone: UTC}}
+      - {name: created_at, logicalType: timestamp, required: true, logicalTypeOptions: {defaultTimezone: UTC}}
+      - name: updated_at
+        logicalType: timestamp
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 2
+        logicalTypeOptions: {defaultTimezone: UTC}
+        description: Date of this version of the order.
+slaProperties:
+  - {property: retention, value: 30, unit: d}
+  - {property: latency, value: 3, unit: h, element: orders.updated_at}
+customProperties:
+  - property: readingOverlapHours
+    value: 2
+    description: Longer than the longest transaction that the company expects.
