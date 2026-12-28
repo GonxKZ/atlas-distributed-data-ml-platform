@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
-from dataclasses import asdict, dataclass
+from collections.abc import Collection, Iterable
+from dataclasses import asdict, dataclass, replace
 from enum import StrEnum
 
-from sqlalchemy import Engine, insert
+from sqlalchemy import Engine, func, insert, select
 
 from atlas.core.clock import Micros, to_datetime
 from atlas.core.control import check_results
@@ -40,3 +40,13 @@ def save_checks(control: Engine, results: Iterable[CheckResult], at: Micros) -> 
     if rows:
         with control.begin() as connection:
             connection.execute(insert(check_results), rows)
+
+
+def red_checks(control: Engine, *, apart: Collection[str] = ()) -> tuple[CheckResult, ...]:
+    """Blocking checks whose last result is a failure, except for the ones of the datasets ``apart``."""
+    last = select(func.max(check_results.c.id)).group_by(check_results.c.check, check_results.c.dataset)
+    failed = select(check_results).where(check_results.c.id.in_(last), check_results.c.blocking, ~check_results.c.passed)
+    with control.connect() as connection:
+        rows = connection.execute(failed.order_by(check_results.c.id)).mappings().all()
+    results = (CheckResult(**{name: row[name] for name in CheckResult.__slots__}) for row in rows if row["dataset"] not in apart)
+    return tuple(replace(result, dimension=Dimension(result.dimension)) for result in results)

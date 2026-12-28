@@ -10,12 +10,12 @@ from datetime import date
 from pathlib import Path
 from uuid import uuid4
 
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, insert
 
 import atlas.lake.api as lake_api
-from atlas.core.checks import save_checks
+from atlas.core.checks import red_checks, save_checks
 from atlas.core.clock import DAY, midnight, to_datetime, utc_day
-from atlas.core.control import check_results, decision_costs, hub_rates
+from atlas.core.control import decision_costs, hub_rates
 from atlas.core.errors import ConfigurationError, RefusedError
 from atlas.core.lineage import control, lineage_run, table
 from atlas.core.predictions import HOLDOUT_SHARE
@@ -54,7 +54,9 @@ def publish_gold(runtime: Runtime, stage: Stage, day: date) -> Mapping[str, int]
     folder = _workshop(runtime)
     with step(runtime, f"transforms.publish.{stage}", partition=str(day)) as current:
         tables = project.built(stage, folder)
-        _refuse_if_red(runtime, apart=project.built(Stage.TRAINING, folder) if stage is Stage.FACTS else ())
+        red = red_checks(runtime.control, apart=project.built(Stage.TRAINING, folder) if stage is Stage.FACTS else ())
+        if red:
+            raise RefusedError("nothing is published, because of " + "; ".join(f"{check.check} in {check.dataset}: {check.detail}" for check in red))
         current.rows = 0
         for name, rows in light.collect(runtime.paths, stage, day, tables).items():
             spec = _spec(name, rows.schema.names)
@@ -73,15 +75,6 @@ def _workshop(runtime: Runtime) -> Path:
     if runtime.profile is Profile.FULL:
         raise ConfigurationError("the full profile has no transformations yet")
     return light.folder(runtime.paths)
-
-
-def _refuse_if_red(runtime: Runtime, apart: Sequence[str]) -> None:
-    last = select(func.max(check_results.c.id)).group_by(check_results.c.check, check_results.c.dataset)
-    red = select(check_results).where(check_results.c.id.in_(last), check_results.c.blocking, ~check_results.c.passed)
-    with runtime.control.connect() as connection:
-        found = connection.execute(red.where(check_results.c.dataset.not_in(apart))).all()
-    if found:
-        raise RefusedError("nothing is published, because of " + "; ".join(f"{row.check} in {row.dataset}: {row.detail}" for row in found))
 
 
 def _spec(name: str, names: Sequence[str]) -> TableSpec:
