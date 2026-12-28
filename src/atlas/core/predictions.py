@@ -5,13 +5,14 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from enum import StrEnum
 from typing import Annotated, Final, cast
 
 import pyarrow as pa
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
-from atlas.core.clock import Micros
+from atlas.core.clock import Micros, from_datetime
 from atlas.core.tables import OTHER_TABLES
 
 
@@ -128,6 +129,17 @@ class PredictionRecord(BaseModel):
 def records_table(records: Iterable[PredictionRecord]) -> pa.Table:
     schema = next(spec.schema for spec in OTHER_TABLES if spec.name == "gold.predictions")
     return pa.Table.from_pylist([_row(record) for record in records], schema=schema)
+
+
+def read_records(rows: pa.Table) -> list[PredictionRecord]:
+    """What ``records_table`` wrote, back from the lake."""
+    return [PredictionRecord.model_validate({name: _micros(value) for name, value in row.items()}) for row in rows.to_pylist(maps_as_pydicts="strict")]
+
+
+def _micros(value: object) -> object:
+    if isinstance(value, datetime):
+        return from_datetime(value)
+    return {name: _micros(inner) for name, inner in cast("dict[str, object]", value).items()} if isinstance(value, dict) else value
 
 
 def _row(record: PredictionRecord) -> dict[str, object]:

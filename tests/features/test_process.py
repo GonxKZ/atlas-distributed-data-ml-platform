@@ -7,15 +7,18 @@ from typing import Any
 import pytest
 from sqlalchemy import func, insert, select, update
 
+import atlas.features.api as features_api
 from atlas.core.clock import DAY, HOUR, MINUTE, ManualClock, to_datetime
 from atlas.core.control import lineage_events, prediction_outbox, task_runs
 from atlas.core.errors import LockedError
 from atlas.core.predictions import Decision, PredictionRecord
 from atlas.features.api import open_publisher, views
 from atlas.lake.api import PUBLISHED, migrate
-from atlas.modules import PublishReport
+from atlas.modules import Features, PublishReport
 from atlas.runtime import Runtime
 from tests.tables import SPECS, put
+
+_: Features = features_api
 
 
 @pytest.fixture(autouse=True)

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import sys
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from pathlib import Path
 from random import Random
 from typing import Any
@@ -19,12 +19,22 @@ from sqlalchemy import create_engine, insert, select
 
 from atlas.core import control, keys
 from atlas.core.checks import CheckResult, Dimension, save_checks
-from atlas.core.clock import DAY, HOUR, SECOND, from_datetime, to_datetime
+from atlas.core.clock import DAY, HOUR, SECOND, from_datetime, midnight, to_datetime, utc_day
 from atlas.core.errors import ConfigurationError
 from atlas.core.features import MISSING, Entity, FeatureService, FeatureView, JoinedView, Reads, RequestBlock, TrainingSet
 from atlas.core.models import LABEL_CLOSES_AFTER, ModelEvent, Period, Split
 from atlas.core.plugins import discover
-from atlas.core.predictions import HOLDOUT_SHARE, Decision, DecisionCost, PredictionRecord, PredictionRequest, decide, outcome_weight, records_table
+from atlas.core.predictions import (
+    HOLDOUT_SHARE,
+    Decision,
+    DecisionCost,
+    PredictionRecord,
+    PredictionRequest,
+    decide,
+    outcome_weight,
+    read_records,
+    records_table,
+)
 from atlas.core.tables import (
     BUILT_TABLES,
     OTHER_TABLES,
@@ -182,7 +192,9 @@ def test_a_prediction_reaches_the_lake_through_its_json() -> None:
     )
     schema = next(spec.schema for spec in OTHER_TABLES if spec.name == "gold.predictions")
     assert list(PredictionRecord.model_fields) == schema.names
-    row: dict[str, Any] = records_table([PredictionRecord.model_validate_json(record.model_dump_json())]).to_pylist()[0]
+    written = records_table([PredictionRecord.model_validate_json(record.model_dump_json())])
+    assert read_records(written) == [record]
+    row: dict[str, Any] = written.to_pylist()[0]
     assert (row["requested_at"], row["decision"], row["vector"]) == (to_datetime(1_780_000_000_123_456), "holdout", [7.4, 3.0, None])
     assert dict(row["joined_event_at"]) == {"hub_activity_v1": to_datetime(1_780_000_000_000_000), "courier_history_v1": None}
     with pytest.raises(ValidationError):
@@ -269,6 +281,12 @@ def test_the_weights_undo_what_the_decision_hides() -> None:
     assert abs(np.average(seen, weights=weight) / late.mean() - 1) < 0.03
     assert seen.mean() / late.mean() < 0.85
     assert outcome_weight(None) == outcome_weight(Decision.FALLBACK) == 1.0
+
+
+def test_a_day_begins_at_its_midnight_in_utc() -> None:
+    day = date(2026, 10, 25)
+    assert to_datetime(midnight(day)) == datetime(2026, 10, 25, tzinfo=UTC)
+    assert [utc_day(midnight(day) + shift) for shift in (-1, 0, DAY - 1, DAY)] == [date(2026, 10, 24), day, day, date(2026, 10, 26)]
 
 
 def test_identifiers() -> None:
