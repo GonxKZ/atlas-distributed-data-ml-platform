@@ -26,6 +26,12 @@ from atlas.events.operator import WindowOperator
 from atlas.runtime import Runtime, Step, step
 
 _SCANS: Final = "bronze.scan_history"
+_NIGHTS: Final = """
+select *, 0 as revision, event_at + to_microseconds($night) as available_at
+from nights
+where epoch_us(event_at) + $night <= $now
+order by available_at, key
+"""
 
 
 @dataclass(frozen=True, slots=True)
@@ -66,16 +72,11 @@ def _nights(runtime: Runtime, view: FeatureView, cadence: Cadence, current: Step
     """A table of dbt has one row for each midnight, so it already says what every night left."""
     head = runtime.lake.head(view.source, "published")
     current.inputs.append(table(view.source, head))
-    with over(nights=runtime.lake.read(view.source, at="published")) as sql:
-        return sql.execute(
-            f"""
-            select cast({view.entity.value} as bigint) as key, {view.event_at} as event_at, cast(0 as bigint) as revision,
-                   {view.event_at} + to_microseconds({cadence.night}) as available_at, {", ".join(view.features)}
-            from nights
-            where epoch_us({view.event_at}) + {cadence.night} <= {runtime.clock.now()}
-            order by available_at, key
-            """
-        ).to_arrow_table()
+    columns = {view.entity.value: "key", view.event_at: "event_at"} | {name: name for name in view.features}
+    nights = runtime.lake.read(view.source, at="published", columns=list(columns)).select(list(columns)).rename_columns(list(columns.values()))
+    with over(nights=nights) as sql:
+        rows = sql.execute(_NIGHTS, {"night": cadence.night, "now": runtime.clock.now()}).to_arrow_table()
+    return rows.select(feature_history(view.name, view.features).schema.names)
 
 
 def _windows(runtime: Runtime, view: FeatureView, cadence: Cadence, current: Step) -> pa.Table:

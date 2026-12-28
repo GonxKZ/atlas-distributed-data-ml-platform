@@ -46,9 +46,8 @@ def load(paths: Paths, lake: Lake, tables: Iterable[str]) -> Mapping[str, int]:
                 raise RefusedError(f"{name} does not exist yet, and dbt reads it")
             versions[name] = head
             connection.execute(f"create schema if not exists {name.split('.', maxsplit=1)[0]}")
-            connection.register("incoming", lake.read(name, at=head))
-            connection.execute(f"create or replace table {name} as select * from incoming")
-            connection.unregister("incoming")
+            connection.execute(f"drop table if exists {name}")
+            connection.from_arrow(lake.read(name, at=head)).create(name)
     return versions
 
 
@@ -64,4 +63,4 @@ def collect(paths: Paths, stage: Stage, day: date, tables: Sequence[str]) -> Map
         row = connection.execute("select day from runs where stage = ?", [stage.value]).fetchone() if known and known[0] else None
         if row is None or row[0] != day:
             raise RefusedError(f"the last transformation of {stage} is not the one of {day}: transform that day first")
-        return {name: connection.execute(f"select * from {name}").to_arrow_table() for name in tables}
+        return {name: connection.table(name).to_arrow_table() for name in tables}
