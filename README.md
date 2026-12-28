@@ -28,7 +28,27 @@ uv run atlas demo --seed 7
 
 La orden inventa sesenta días de la empresa y los pasa por la plataforma entera en un solo proceso, con el reloj simulado. Los 58 primeros son historia y se cargan de golpe. Los dos últimos se viven de media hora en media hora: llegan lecturas, se calculan y publican variables, y alguien pregunta por cada paquete que se carga.
 
-El CI ejecuta estas mismas órdenes en cada cambio.
+El CI ejecuta estas mismas órdenes en cada cambio. En una máquina de GitHub con cuatro núcleos, el recorrido tardó 83 segundos y terminó con este resumen (commit `9547a5b`):
+
+```text
+seed 7, 60 days of 300 parcels (a reduced mode)
+readings   116365 from before the platform and 38639 live messages, 34572 of them heartbeats
+rejected   24: 14 EVENT_TIME_IN_FUTURE, 10 MALFORMED_PAYLOAD; 985 readings came too late for their window
+windows    9486
+rows       6118 for training, 1465 for validation, 2594 for test
+AUC        0.5288 rate of the hub, 0.5988 rate of the courier, 0.6903 logistic, 0.7719 the truth
+gates
+  version 1: passed calibration, improvement, labels, safe_load, shadow, time
+  version 2: passed calibration, improvement, labels, safe_load, shadow, time
+  version 3: stopped by shadow, time. it has never been in the shadow; values that nobody could read yet: 10758 of 11931 in hub_activity_v1
+service
+  from 2026-06-03 00:00, version 1
+  from 2026-06-04 00:00, version 2
+  from 2026-06-04 12:00, version 1
+  577 answers
+parity     0 differences in 564 values
+trace      the prediction a1045796-f06e-5dd7-ade4-2034d4c00908 comes from 6 messages
+```
 
 ### Qué cuenta el resumen
 
