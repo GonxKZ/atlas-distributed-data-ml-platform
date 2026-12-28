@@ -58,3 +58,8 @@ def from_datetime(moment: datetime) -> Micros:
 
 def utc_day(instant: Micros) -> date:
     return to_datetime(instant).date()
+
+
+def midnight(day: date) -> Micros:
+    """First instant of a UTC day."""
+    return (day - _EPOCH.date()).days * DAY

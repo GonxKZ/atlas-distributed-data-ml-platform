@@ -39,7 +39,8 @@ target-version = "py312"
 [tool.ruff.lint]
 # DTZ: nothing reads the clock of the system on its own; whatever stamps a row takes an ``atlas.core.clock.Clock``.
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "PL", "N", "C4", "PT", "RET", "TID", "TC", "PERF", "DTZ"]
-ignore = ["PLR0913", "PLR0917", "PLR2004", "TC001", "TC002", "TC003"]
+# PLC0415: the libraries of data and of models are imported by the function that needs them, so that ``atlas --help`` loads none.
+ignore = ["PLC0415", "PLR0913", "PLR0917", "PLR2004", "TC001", "TC002", "TC003"]
 
 [tool.pyright]
 include = ["src", "tests"]
