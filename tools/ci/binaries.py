@@ -21,7 +21,7 @@ def install(names: Iterable[str], table: Path, folder: Path) -> None:
         if name not in known:
             raise SystemExit(f"{name} is not in {table.name}")
         # The addresses are in the repository, and the digest is checked before anything uses the file.
-        with urlopen(known[name]["url"], timeout=120) as answer:  # nosec B310
+        with urlopen(known[name]["url"], timeout=120) as answer:  # nosec B310  # nosemgrep: dynamic-urllib-use-detected
             content = answer.read()
         if (found := hashlib.sha256(content).hexdigest()) != known[name]["sha256"]:
             raise SystemExit(f"{name}: the file that arrived has another digest, {found}")

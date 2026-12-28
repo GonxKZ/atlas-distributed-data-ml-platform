@@ -2,25 +2,27 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
 
 from tools.ci import coverage
 
-REPORT = """<?xml version="1.0" ?>
-<coverage><packages><package><classes>
-  <class filename="lake/local.py"><lines><line number="1" hits="1"/><line number="2" hits="0"/></lines></class>
-  <class filename="lake/locks.py"><lines><line number="1" hits="3"/><line number="2" hits="1"/></lines></class>
-  <class filename="runtime.py"><lines><line number="1" hits="1"/></lines></class>
-  <class filename="lake/__init__.py"><lines/></class>
-</classes></package></packages></coverage>
-"""
+REPORT = {
+    "files": {
+        "src/atlas/lake/local.py": {"summary": {"num_statements": 2, "covered_lines": 1}},
+        "src/atlas/lake/locks.py": {"summary": {"num_statements": 2, "covered_lines": 2}},
+        "src/atlas/runtime.py": {"summary": {"num_statements": 1, "covered_lines": 1}},
+        "src/atlas/lake/__init__.py": {"summary": {"num_statements": 0, "covered_lines": 0}},
+        "src/atlas/quality/__init__.py": {"summary": {"num_statements": 0, "covered_lines": 0}},
+    }
+}
 
 
 def test_the_lines_are_added_up_by_module(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    report = tmp_path / "coverage.xml"
-    report.write_text(REPORT, encoding="utf-8")
+    report = tmp_path / "coverage.json"
+    report.write_text(json.dumps(REPORT), encoding="utf-8")
     assert coverage.main([str(report)]) == 0
     assert capsys.readouterr().out.splitlines() == [
         "| Module | Lines | Covered |",
