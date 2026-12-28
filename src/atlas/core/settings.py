@@ -69,7 +69,7 @@ class Paths:
 class ModuleSettings(BaseSettings):
     """Base of every settings class. Subclasses add ``env_prefix="ATLAS_<MODULE>_"`` to their ``model_config``."""
 
-    model_config = SettingsConfigDict(frozen=True, extra="ignore", secrets_dir=SECRETS if SECRETS.is_dir() else None)
+    model_config = SettingsConfigDict(frozen=True, extra="ignore", hide_input_in_errors=True, secrets_dir=SECRETS if SECRETS.is_dir() else None)
 
 
 def variables(settings: type[ModuleSettings]) -> frozenset[str]:

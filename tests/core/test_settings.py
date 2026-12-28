@@ -35,3 +35,11 @@ def test_a_wrong_value_and_a_wrong_name_are_both_refused(monkeypatch: pytest.Mon
         LakeSettings()
     environment = {"ATLAS_LAKE_COMMIT_RETRIES": "20", "ATLAS_LAKE_COMIT_RETRIES": "20", "PATH": "/bin"}
     assert unknown_variables(environment, [LakeSettings]) == ("ATLAS_LAKE_COMIT_RETRIES",)
+
+
+def test_an_error_does_not_repeat_the_value_because_it_can_be_a_password(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ATLAS_LAKE_COMMIT_RETRIES", "hunter2")
+    with pytest.raises(ValidationError) as caught:
+        LakeSettings()
+    assert "commit_retries" in str(caught.value)
+    assert "hunter2" not in str(caught.value)
