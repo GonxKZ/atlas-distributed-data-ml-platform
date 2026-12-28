@@ -13,7 +13,7 @@ from atlas.core.settings import Paths, Profile
 from atlas.runtime import Runtime, open_runtime
 
 MIDNIGHT = 1_780_000_000_000_000 // DAY * DAY
-FOLDER = "Año 100% #1?"
+FOLDER = "L'año 100% #1"
 """People do give names like this one to their folders, and each character means something in an address."""
 
 

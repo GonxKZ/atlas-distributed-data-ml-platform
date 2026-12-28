@@ -251,7 +251,7 @@ class _Story:
             old_readings=read("bronze.scan_history", columns=["_row"]).num_rows,
             messages=kinds.total(),
             heartbeats=kinds[ScanType.HEARTBEAT.value],
-            rejected=Counter(map(str, read("bronze.rejected", columns=["error_code"])["error_code"].to_pylist())),
+            rejected=dict(Counter(map(str, read("bronze.rejected", columns=["error_code"])["error_code"].to_pylist()))),
             late=live.late,
             windows=read("gold.windows_live", columns=["hub_id"]).num_rows,
             rows={name: len(_within(data, getattr(split, name))) for name in Split.__slots__},

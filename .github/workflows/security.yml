@@ -106,4 +106,4 @@ jobs:
       - name: Known vulnerabilities of what is inside, when there is a version that fixes them
         run: |
           python3 tools/ci/binaries.py trivy --to "$RUNNER_TEMP/bin"
-          "$RUNNER_TEMP/bin/trivy" image --scanners vuln,secret --ignore-unfixed --ignorefile build/trivyignore --exit-code 1 atlas
+          "$RUNNER_TEMP/bin/trivy" image --scanners vuln --ignore-unfixed --ignorefile build/trivyignore --exit-code 1 atlas

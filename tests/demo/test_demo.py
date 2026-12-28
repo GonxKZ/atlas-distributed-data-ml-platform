@@ -188,7 +188,9 @@ def test_the_summary_can_be_read_by_a_person_and_by_a_program(ended: tuple[Runti
     said = text(summary)
     for name in ("readings", "rejected", "windows", "rows", "AUC", "gates", "parity"):
         assert name in said
-    assert json.loads(summary.as_json())["differences"] == 0
+    printed = json.loads(summary.as_json())
+    assert printed["differences"] == 0
+    assert printed["rejected"] == summary.rejected
 
 
 def test_the_days_are_shared_out_as_in_the_large_one() -> None:

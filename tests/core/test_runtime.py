@@ -126,3 +126,10 @@ def test_a_line_of_one_installation_is_not_seen_from_another(tmp_path: Path) -> 
             connection.execute(insert(control.extraction_marks), [line])
         with second.control.connect() as connection:
             assert connection.execute(select(control.extraction_marks)).all() == []
+
+
+def test_a_folder_where_duckdb_cannot_write_is_refused_at_once(tmp_path: Path) -> None:
+    """It takes what follows a question mark for options, and would leave its files beside the folder."""
+    with pytest.raises(ConfigurationError, match=r"where\?.*ATLAS_RUNTIME_HOME"), open_runtime(profile=Profile.LIGHT, paths=Paths(tmp_path / "where?")):
+        pass
+    assert list(tmp_path.iterdir()) == []

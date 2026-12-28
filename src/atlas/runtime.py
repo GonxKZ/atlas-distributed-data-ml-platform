@@ -56,6 +56,8 @@ def open_runtime(*, profile: Profile | None = None, paths: Paths | None = None, 
     """The installation that the environment describes, except for what the caller decides."""
     settings = RuntimeSettings()
     profile, paths, clock = profile or settings.profile, paths or Paths(settings.home), clock or SystemClock()
+    if profile is Profile.LIGHT and "?" in str(paths.home.resolve()):
+        raise ConfigurationError(f"DuckDB cannot write in {paths.home}, because of its question mark: choose another folder with ATLAS_RUNTIME_HOME")
 
     def lake() -> Lake:
         from atlas.lake.api import open_lake

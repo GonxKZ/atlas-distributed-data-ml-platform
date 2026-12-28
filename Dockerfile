@@ -14,11 +14,12 @@ RUN uv sync --frozen --no-dev
 
 FROM python:3.12-slim-trixie@sha256:df5f432ededef71dda688441d1e57f631b2427541ac6cce5cf65da41745d3f76 AS runtime
 # LightGBM is linked to OpenMP. Debian only keeps the last version of a package, so a fixed one would stop the build one day.
-# The lists of packages stay in memory and never reach the image.
+# The lists of packages stay in memory and never reach the image. Nothing is installed here with pip, so it goes too.
 # hadolint ignore=DL3008
 RUN --mount=type=tmpfs,target=/var/lib/apt/lists \
     apt-get update \
     && apt-get install --yes --no-install-recommends libgomp1 \
+    && pip uninstall --yes pip \
     && useradd --uid 10001 --no-create-home --home-dir /tmp atlas \
     && install --directory --owner atlas /data
 WORKDIR /opt/atlas
