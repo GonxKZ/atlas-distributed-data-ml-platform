@@ -1,0 +1,14 @@
+# Only what the image uses gets in.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src
+!contracts
+!schemas
+!transform
+!tests
+**/__pycache__
+transform/target
+transform/logs

@@ -1,0 +1,4 @@
+title = "The image works without privileges and without network"
+when = ["pull_request", "nightly"]
+paths = ["Dockerfile", ".dockerignore", "pyproject.toml", "uv.lock", "src/*", "contracts/*", "schemas/*", "transform/*"]
+timeout_minutes = 20
