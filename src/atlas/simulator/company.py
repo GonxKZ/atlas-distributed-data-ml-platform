@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import csv
 import json
-import os
 from collections.abc import Iterator, Sequence
 from dataclasses import asdict, replace
 from typing import Final
@@ -199,8 +198,8 @@ class SimulatedCompany:
         self._sent_until = max(self._sent_until, instant)
         with (self._truth / "sent.jsonl").open("a", encoding="utf-8") as file:
             for uploaded_at, scan in readings:
-                file.write(json.dumps({"event_id": scan.event_id, "event_type": scan.event_type, "event_time": scan.event_time, "uploaded_at": uploaded_at}))
-                file.write(os.linesep)
+                line = {"event_id": scan.event_id, "event_type": scan.event_type, "event_time": scan.event_time, "uploaded_at": uploaded_at}
+                file.write(f"{json.dumps(line)}\n")
         return len(messages)
 
     def _readings(self, after: Micros, until: Micros) -> list[tuple[Micros, Scan]]:
