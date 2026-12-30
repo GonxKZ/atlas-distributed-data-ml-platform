@@ -97,12 +97,15 @@ prediction_outbox = Table(
     Column("batch", BigInteger, index=True),
     Column("row", JSON, nullable=False),
     Column("at", Instant, nullable=False),
+    Column("refused", Text),
     UniqueConstraint("request_id", "shadow"),
 )
 """Every answer of the last seven days. A repeated request finds its own here.
 
 The publisher gives a number to the rows without a batch and takes that batch to ``gold.predictions`` with
-``append_once``. Reading by ``sequence`` would lose rows: two requests can commit in the opposite order.
+``append_once``. Reading by ``sequence`` would lose rows: two requests can commit in the opposite order. The next number
+follows from the rows that are left, so the last batch stays however old it is. ``refused`` says why the lake cannot
+admit a row, and that row stays too.
 """
 
 task_runs = Table(
