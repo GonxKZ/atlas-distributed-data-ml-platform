@@ -28,6 +28,11 @@ def test_what_a_person_has_decided_is_respected() -> None:
     assert _environment(MLFLOW_DISABLE_TELEMETRY="false")["MLFLOW_DISABLE_TELEMETRY"] == "false"
 
 
+def test_an_empty_variable_decides_nothing() -> None:
+    """Compose passes an empty one when nobody has defined it, and dbt reads that as a yes."""
+    assert SWITCHES.items() <= _environment(**dict.fromkeys(SWITCHES, "")).items()
+
+
 def test_the_libraries_agree_that_it_is_off() -> None:
     """Without Atlas, MLflow would report. With it, not.
 

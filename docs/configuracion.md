@@ -16,7 +16,7 @@ Que algo pase en el ligero no dice nada sobre lo que solo está en el completo: 
 
 ## Las variables
 
-Cada módulo lee las suyas del entorno, con el nombre `ATLAS_<MÓDULO>_<AJUSTE>`. Un secreto puede ir también en un fichero de `/run/secrets`, que es donde lo dejan Docker y Kubernetes, con el nombre de la variable en minúsculas.
+Cada módulo lee las suyas del entorno, con el nombre `ATLAS_<MÓDULO>_<AJUSTE>`. Un secreto puede ir también en un fichero de `/run/secrets`, que es donde lo dejan Docker y Kubernetes, con el nombre de la variable en minúsculas. Una variable vacía cuenta como si no estuviera, porque así llegan de Compose las que nadie ha definido.
 
 | Variable | Valor si no se pone | Qué cambia |
 |---|---|---|
@@ -59,4 +59,4 @@ Cada una explica sus opciones con `--help`. Cuando algo sale mal, la orden dice 
 
 ## Estadísticas de uso
 
-dbt, Dagster, MLflow y otras bibliotecas cuentan a sus autores cómo se usan si nadie les dice que no. Atlas pone las variables que lo apagan (`DO_NOT_TRACK`, `DBT_SEND_ANONYMOUS_USAGE_STATS`, `DAGSTER_DISABLE_TELEMETRY` y `MLFLOW_DISABLE_TELEMETRY`) antes de cargar ninguna, y la imagen las trae puestas. Si ya tienes alguna definida, se respeta tu valor.
+dbt, Dagster, MLflow y otras bibliotecas cuentan a sus autores cómo se usan si nadie les dice que no. Atlas pone las variables que lo apagan (`DO_NOT_TRACK`, `DBT_SEND_ANONYMOUS_USAGE_STATS`, `DAGSTER_DISABLE_TELEMETRY` y `MLFLOW_DISABLE_TELEMETRY`) antes de cargar ninguna, y la imagen las trae puestas. Si ya tienes alguna definida, se respeta tu valor, salvo que esté vacía.

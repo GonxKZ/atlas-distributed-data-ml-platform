@@ -8,7 +8,8 @@ import pytest
 from pydantic import SecretStr, ValidationError
 from pydantic_settings import SettingsConfigDict
 
-from atlas.core.settings import ModuleSettings, Profile, unknown_variables
+from atlas.core.settings import ROOT, ModuleSettings, Profile, unknown_variables
+from atlas.runtime import RuntimeSettings
 
 
 class LakeSettings(ModuleSettings):
@@ -27,6 +28,15 @@ def test_values_come_typed_from_the_environment(monkeypatch: pytest.MonkeyPatch,
     assert "hidden" not in repr(settings)
     with pytest.raises(ValidationError):
         settings.commit_retries = 3  # type: ignore[misc]
+
+
+def test_an_empty_variable_is_the_same_as_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    """It is what Compose passes for one that nobody has defined. As a value, an empty folder would be the current one."""
+    monkeypatch.setenv("ATLAS_RUNTIME_HOME", "")
+    monkeypatch.setenv("ATLAS_LAKE_COMMIT_RETRIES", "")
+    assert RuntimeSettings().home == ROOT / "data"
+    assert LakeSettings().commit_retries == 20
+    assert LakeSettings().model_fields_set == set()
 
 
 def test_a_wrong_value_and_a_wrong_name_are_both_refused(monkeypatch: pytest.MonkeyPatch) -> None:
