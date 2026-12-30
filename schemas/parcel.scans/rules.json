@@ -1,5 +1,6 @@
 {
   "max_bytes": 65536,
+  "max_age_days": 180,
   "required": ["event_id", "event_type", "event_time", "hub_id", "scanner_id"],
   "required_by_type": {
     "loaded": ["parcel_id", "courier_id"],
@@ -7,6 +8,6 @@
     "delivered": ["parcel_id", "courier_id"],
     "failed": ["parcel_id", "courier_id"]
   },
-  "ranges": {"hub_id": [1, 1000000]},
+  "ranges": {"hub_id": [1, 1000000], "courier_id": [1, 2147483647]},
   "allowed": {"event_type": ["loaded", "out_for_delivery", "incident", "delivered", "failed", "heartbeat"]}
 }

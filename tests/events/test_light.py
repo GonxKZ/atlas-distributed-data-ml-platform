@@ -64,6 +64,18 @@ def test_a_batch_leaves_every_message_in_its_table(runtime: Runtime, clock: Manu
     assert runtime.lake.read("bronze.rejected")["error_code"].to_pylist() == ["MALFORMED_PAYLOAD"]
 
 
+def test_a_message_that_would_not_fit_in_its_table_stops_nobody(runtime: Runtime, clock: ManualClock) -> None:
+    """Avro writes 32 and 64 bits alike, so nothing in its bytes says that the courier 3000000000 is larger than its schema admits."""
+    good = Scan("a", ScanType.LOADED, clock.now(), HUB, "H01-S1", 7, "P1")
+    seven, large = b"\x0e", b"\x80\xf8\x82\xad\x16"
+    _send(runtime, encode(good).replace(b"H01-S1\x02" + seven, b"H01-S1\x02" + large), good)
+    stream = light_stream(runtime)
+    assert (stream.run_once().read, stream.run_once().read) == (2, 0)
+    (rejected,) = runtime.lake.read("bronze.rejected").to_pylist()
+    assert (rejected["error_code"], "3000000000" in rejected["error_detail"]) == ("CONTRACT_VIOLATION", True)
+    assert runtime.lake.read("staging.parcel_scans")["courier_id"].to_pylist() == [7]
+
+
 def test_another_process_goes_on_from_the_checkpoint(runtime: Runtime, clock: ManualClock) -> None:
     start = clock.now()
     clock.advance_to(start + MINUTE)

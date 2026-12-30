@@ -92,7 +92,9 @@ def test_the_contract_of_the_topic_says_the_same_as_its_schema_its_rules_and_its
     assert [field["name"] for field in newest["fields"]] == list(columns)
     assert [name for name, column in columns.items() if column["required"]] == rules["required"]
     assert [value["value"] for value in columns["event_type"]["enum"]] == rules["allowed"]["event_type"]
-    assert [columns["hub_id"]["logicalTypeOptions"][limit] for limit in ("minimum", "maximum")] == rules["ranges"]["hub_id"]
+    limits = {name: column["logicalTypeOptions"] for name, column in columns.items() if column["logicalType"] == "integer"}
+    assert {name: [limit["minimum"], limit["maximum"]] for name, limit in limits.items()} == rules["ranges"]
+    assert columns["event_time"]["customProperties"] == [{"property": "oldestDays", "value": rules["max_age_days"]}]
     staging = next(spec for spec in STREAM_TABLES if spec.name == "staging.parcel_scans")
     assert list(columns) == staging.schema.names[: len(columns)]
     assert [name for name, column in columns.items() if not column["required"]] == [f.name for f in staging.schema if f.nullable]

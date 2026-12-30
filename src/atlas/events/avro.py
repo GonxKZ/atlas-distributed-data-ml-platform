@@ -15,7 +15,7 @@ from typing import Any, Final, cast
 from fastavro import parse_schema, schemaless_reader, schemaless_writer  # pyright: ignore[reportUnknownVariableType] - they take any file
 from fastavro.schema import fingerprint, to_parsing_canonical_form
 
-from atlas.core.clock import MINUTE, from_datetime, to_datetime
+from atlas.core.clock import DAY, MINUTE, from_datetime, to_datetime
 from atlas.core.events import SCANS, Accepted, Message, Rejected, RejectionCode, Scan, ScanType
 from atlas.core.settings import asset
 from atlas.core.windows import WindowPolicy
@@ -84,6 +84,8 @@ class ScanDecoder:
         ahead = record["event_time"] - message.kafka_time
         if self._policy.is_from_the_future(record["event_time"], message.kafka_time):
             raise _BrokenMessageError(RejectionCode.EVENT_TIME_IN_FUTURE, f"{ahead / MINUTE:.1f} minutes ahead of its arrival", number)
+        if -ahead > self._rules["max_age_days"] * DAY:
+            raise _BrokenMessageError(RejectionCode.EVENT_TIME_TOO_OLD, f"{-ahead / DAY:.1f} days before its arrival", number)
         kind = ScanType(record.pop("event_type"))
         return Accepted(message, Scan(event_type=kind, **record), number)
 
