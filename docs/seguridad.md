@@ -5,21 +5,24 @@ Cómo avisar de un fallo está en [SECURITY.md](../SECURITY.md). Esta página cu
 ## Qué hay que proteger
 
 - **Quién está en servicio.** Un modelo decide gastos, así que nadie puede cambiarlo sin que quede escrito quién lo hizo y por qué. Cada orden deja una línea en `control.model_events`, que solo crece, y la versión en servicio es la que dice esa tabla.
-- **Las variables que se sirven.** Las escribe un único proceso, el publicador, que las deja a la vez en la historia. Si alguien las cambiara por otro lado, la comparación de cada noche encontraría la diferencia.
+- **Las variables que se sirven.** Las escribe un único proceso, el publicador, que las deja a la vez en la historia. Una comparación nocturna busca los cambios que alguien haga por otro lado, y no los ve todos: mira los valores que el modelo recibió ese día, y solo en uno de cada cinco paquetes.
 
 ## Qué llega de fuera
 
 | Entrada | Qué podría hacer alguien con mala intención | Qué lo para | Prueba |
 |---|---|---|---|
 | Mensajes | Mandar algo que rompa el lector o que no quepa en memoria | Hay un tamaño máximo y una lista cerrada de esquemas. Lo que no se entiende se guarda con su motivo, y la lectura sigue | `test_no_content_makes_the_decoder_fail` |
-| Mensajes | Poner una fecha futura para que las lecturas de los demás parezcan tardías | Se rechazan | `test_every_reason_to_reject_a_message_has_its_code` |
+| Mensajes | Mandar un número que no quepa en las tablas, para que el lote entero no se pueda escribir | Cada número tiene sus límites, y lo que se sale acaba con lo rechazado | `test_a_message_that_would_not_fit_in_its_table_stops_nobody` |
+| Mensajes | Poner una fecha futura para que las lecturas de los demás parezcan tardías, o una de hace décadas para que cada noche rehaga todos los días desde entonces | Se rechazan. Una lectura puede llegar hasta 180 días tarde, y una del sistema antiguo puede tener un año | `test_every_reason_to_reject_a_message_has_its_code`, `test_an_old_scan_follows_the_rules_of_a_message` |
 | Ficheros recibidos | Dejar un enlace a un fichero ajeno, o una tubería que no acaba nunca | Solo se leen ficheros normales, y se mira lo que se ha abierto y no su nombre | `test_what_is_not_a_plain_file_is_refused` |
 | Ficheros recibidos | Mandar uno enorme | Hay un tamaño máximo, que se mira antes de leerlo | `test_a_file_that_would_not_fit_in_memory_is_not_read` |
 | Ficheros recibidos | Mandar uno roto a propósito | Se rechaza por su nombre | `test_a_file_that_nobody_can_read_is_refused_by_its_name` |
 | Ficheros recibidos | Cambiarlo mientras se carga, por otro contenido o por un enlace o una tubería | Se compara su huella y se vuelve a mirar qué es, y no se carga | `test_a_piece_whose_file_changed_after_it_was_offered_is_not_read`, `test_a_file_that_becomes_something_else_after_it_was_offered_is_not_read` |
 | Filas de una fuente | Colar valores imposibles, o cambiar una columna por otra | Cada fila se compara con su contrato. Si hay demasiadas malas, no entra ninguna | `test_a_piece_with_too_many_wrong_rows_does_not_enter_until_somebody_fixes_it` |
 | Peticiones de predicción | Mandar textos que parezcan órdenes de SQL, unidades equivocadas o fechas sin zona | Las consultas llevan parámetros, y la petición se valida entera antes de hacer nada | `test_text_that_looks_like_an_order_is_only_text`, `test_a_request_out_of_the_contract_is_refused_and_leaves_nothing` |
+| Peticiones de predicción | Colar un valor que el servicio admita y que después no quepa en el lago | Los límites son los del contrato de pedidos. Si algo no cabe, el publicador lo aparta con su motivo y entrega lo demás | `test_every_request_that_is_accepted_fits_in_the_lake`, `test_an_answer_that_does_not_fit_in_the_lake_is_set_aside_and_the_others_go_on` |
 | Modelos guardados | Cambiar el fichero de un modelo por otro que se aproveche de un fallo al abrirse | Se compara la huella que apuntó el entrenamiento antes de abrir nada, y ningún formato de los que se usan ejecuta código | `test_a_file_that_somebody_changed_in_the_store_is_not_loaded`, `test_loading_a_model_runs_nothing` |
+| Cualquiera de ellas | Parar la noche con una sola fila que cumpla su contrato y que nadie esperaba | Lo que Gold no puede usar se queda fuera y se cuenta. Una prueba mete por cada entrada los valores más raros, y sigue los que se aceptan hasta que la noche se publica | `test_nothing_that_is_accepted_stops_a_night`, `test_no_strange_row_stops_a_night_or_changes_a_closed_label` |
 | Cualquiera de ellas | Conseguir que un mensaje de error dé órdenes a la terminal | Los caracteres de control se escriben como texto | `test_a_message_cannot_give_orders_to_the_terminal` |
 
 Las contraseñas llegan por el entorno o por `/run/secrets`, y no salen ni en `atlas config show` ni en los mensajes de error.

@@ -43,7 +43,7 @@ uv run atlas config check
 | `atlas demo [--seed 7] [--days 60] [--json]` | El recorrido completo sobre la empresa inventada. Escribe en `demo`, dentro de `ATLAS_RUNTIME_HOME`, y la vez siguiente lo borra y empieza de nuevo. Si en esa carpeta hay algo que no escribió él, se niega |
 | `atlas config show [--json]` | Los ajustes |
 | `atlas config check` | Si hay algo mal en ellos |
-| `atlas migrate` | Crea las tablas que ninguna otra orden crea, o les añade las columnas que les falten. Repetirla no cambia nada |
+| `atlas migrate` | Crea las tablas que ninguna otra orden crea, y añade a las del lago las columnas que les falten. Repetirla no cambia nada |
 
 Cada una explica sus opciones con `--help`. Cuando algo sale mal, la orden dice el motivo en una línea y acaba con un código que lo clasifica:
 
