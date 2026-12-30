@@ -42,7 +42,8 @@ def run(runtime: Runtime, name: str) -> IngestionReport:
     with step(runtime, f"ingestion.{name}", inputs=[source(name)], outputs=[table(spec.name)]) as current:
         for needed in (spec, _REJECTED):
             runtime.lake.ensure(needed)
-        read, now, mark = RowReader(contract), runtime.clock.now(), _read_mark(runtime, name)
+        now, mark = runtime.clock.now(), _read_mark(runtime, name)
+        read = RowReader(contract, now)
         pieces = rows = rejected = 0
         for piece in connector.pieces(runtime.paths, mark, now):
             added, wrong = _store(runtime, connector, contract, spec, piece, read, now)

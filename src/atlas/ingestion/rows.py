@@ -4,18 +4,21 @@ from __future__ import annotations
 
 import math
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Final
 from zoneinfo import ZoneInfo
 
+from atlas.core.clock import DAY, Micros, from_datetime
 from atlas.core.contracts import ContractColumn, DataContract
 from atlas.core.events import RejectionCode
+from atlas.core.windows import WindowPolicy
 
 _WHOLE: Final = re.compile(r"[+-]?\d+")
 _LARGEST: Final = {"int32": 1 << 31, "int64": 1 << 63}
+_POLICY: Final = WindowPolicy()
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,8 +32,10 @@ class _RejectedError(Exception):
 
 
 class RowReader:
-    def __init__(self, contract: DataContract) -> None:
+    def __init__(self, contract: DataContract, now: Micros) -> None:
+        self._now = now
         self._columns = [(column, _CONVERT[column.kind]) for column in contract.columns]
+        self._linked = [column for column in contract.columns if column.needs or column.not_after]
         self._header: tuple[str, ...] | None = None
         self._found: list[str | None] = []
         self.unknown = set[str]()
@@ -53,8 +58,22 @@ class RowReader:
                 return Problem(RejectionCode.WRONG_TYPE, f"{column.name} is {value!r:.80}, which is not a valid {column.kind}")
             if broken := _broken(value, column):
                 return Problem(RejectionCode.CONTRACT_VIOLATION, f"{column.name} is {value!r:.80}, {broken}")
+            if column.oldest is not None and isinstance(value, datetime) and from_datetime(value) < self._now - column.oldest:
+                return Problem(RejectionCode.EVENT_TIME_TOO_OLD, f"{column.name} is {value}, more than {column.oldest // DAY} days ago")
             values.append(value)
-        return values
+        return self._at_odds(values) or values
+
+    def _at_odds(self, values: Sequence[object]) -> Problem | None:
+        """What the value of a column asks of another one."""
+        row = {column.name: value for (column, _), value in zip(self._columns, values, strict=True)} if self._linked else {}
+        for column in self._linked:
+            value, later = row[column.name], row[column.not_after or column.name]
+            for name in column.needs.get(value, ()):
+                if row[name] is None:
+                    return Problem(RejectionCode.MISSING_FIELD, f"{name} has no value, and {column.name} is {value!r}")
+            if isinstance(value, datetime) and isinstance(later, datetime) and _POLICY.is_from_the_future(from_datetime(value), from_datetime(later)):
+                return Problem(RejectionCode.EVENT_TIME_IN_FUTURE, f"{column.name} is {value}, and {column.not_after} is {later}")
+        return None
 
     def _learn(self, header: tuple[str, ...]) -> None:
         self._header = header
@@ -127,7 +146,7 @@ def _timestamp(value: object, column: ContractColumn) -> datetime:
         if "defaultTimezone" not in column.options:
             raise _RejectedError
         value = value.replace(tzinfo=ZoneInfo(column.options["defaultTimezone"]))
-    return value
+    return value.astimezone(UTC)
 
 
 _CONVERT: Final[Mapping[str, Callable[[object, ContractColumn], object]]] = {

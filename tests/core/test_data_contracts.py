@@ -18,6 +18,7 @@ from atlas.core.predictions import ParcelType
 from atlas.core.settings import asset
 from atlas.core.tables import INSTANT, STREAM_TABLES
 from atlas.features.matrix import PARCEL_TYPES
+from tests.tables import OLD_NAMES
 
 FILES = sorted(asset("contracts").glob("*/*.odcs.yaml"))
 
@@ -50,6 +51,10 @@ def test_what_the_platform_needs_to_know_of_a_source() -> None:
     history = read_contract("scan_history")
     assert {field.name for field in history.fields if field.nullable} == {"driver_id", "package_id"}
     assert (history.overlap, history.latency) == (0, None)
+    scanned = {column.name: column for column in history.columns}
+    assert {name: column.oldest for name, column in scanned.items() if column.oldest} == {"scanned_at": 365 * DAY, "uploaded_at": 365 * DAY}
+    assert {name: column.not_after for name, column in scanned.items() if column.not_after} == {"scanned_at": "uploaded_at"}
+    assert scanned["scan_type"].needs["loaded"] == ("package_id", "driver_id")
     rates = {column.name: column for column in read_contract("rates").columns}
     assert rates["late_penalty"].names == ("late_penalty", "delay_penalty")
     assert rates["valid_from"].type == pa.date32()
@@ -62,6 +67,9 @@ def test_a_contract_that_nobody_can_apply_is_refused(tmp_path: Path) -> None:
         (text.replace("logicalType: date", "logicalType: vector"), "vector"),
         (text.replace("property: retention", "property: something"), "retention"),
         (text.replace("primaryKey: true", "primaryKey: false"), "key"),
+        (text.replace("description: Euros.}", "customProperties: [{property: notAfter, value: tomorrow}]}", 1), "tomorrow"),
+        (text.replace("description: Euros.}", "customProperties: [{property: oldestDays, value: 30}]}", 1), "not a timestamp"),
+        (text.replace("description: Euros.}", "customProperties: [{property: requiredByValue, value: {1: [tax]}}]}", 1), "tax"),
         ("name: rates\n", "schema"),
     ):
         path = tmp_path / "rates.odcs.yaml"
@@ -82,6 +90,12 @@ def test_the_types_of_parcel_are_the_same_everywhere(source: str) -> None:
     """The service refuses any other type, so one that only a contract knows would be a parcel that nobody can ask for."""
     kinds = _columns(f"batch/{source}.odcs.yaml")["parcel_type"]["enum"]
     assert [kind["value"] for kind in kinds] == list(ParcelType) == list(PARCEL_TYPES)
+
+
+def test_an_old_scan_and_a_message_need_the_same_fields() -> None:
+    rules = json.loads((asset("schemas") / "parcel.scans" / "rules.json").read_text(encoding="utf-8"))["required_by_type"]
+    kind = next(column for column in read_contract("scan_history").columns if column.name == "scan_type")
+    assert kind.needs == {value: tuple(OLD_NAMES[name] for name in names) for value, names in rules.items()}
 
 
 def test_the_contract_of_the_topic_says_the_same_as_its_schema_its_rules_and_its_table() -> None:

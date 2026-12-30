@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Final
@@ -10,7 +10,7 @@ from typing import Any, Final
 import pyarrow as pa
 import yaml
 
-from atlas.core.clock import HOUR, Micros
+from atlas.core.clock import DAY, HOUR, Micros
 from atlas.core.errors import ConfigurationError
 from atlas.core.settings import asset
 from atlas.core.tables import INSTANT
@@ -38,6 +38,12 @@ class ContractColumn:
     """``minimum``, ``maximum``, ``minLength``, ``maxLength``, ``pattern`` and ``defaultTimezone``, if they are there."""
     allowed: frozenset[object]
     """Empty if any value is fine."""
+    oldest: Micros | None
+    """How long before the reading a date can be."""
+    not_after: str | None
+    """Another column with a date that comes later, such as when a file was uploaded."""
+    needs: Mapping[object, tuple[str, ...]]
+    """By value of this column, the optional ones that a row with it cannot leave empty."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,8 +71,9 @@ def read_contract(source: str, folder: Path | None = None) -> DataContract:
         content: dict[str, Any] = yaml.safe_load(path.read_text(encoding="utf-8"))
         (table,) = content["schema"]
         columns = tuple(_column(item) for item in table["properties"])
+        _check_links(columns)
         agreed = {item["property"]: item["value"] * {"d": 24, "h": 1}[item["unit"]] for item in content["slaProperties"]}
-        extra = {item["property"]: item["value"] for item in content.get("customProperties", ())}
+        extra = _extra(content)
         return DataContract(
             content["name"],
             content["version"],
@@ -84,8 +91,12 @@ def read_contract(source: str, folder: Path | None = None) -> DataContract:
         raise ConfigurationError(f"{path.name} cannot be applied: {type(error).__name__}: {error}") from error
 
 
+def _extra(item: Mapping[str, Any]) -> dict[str, Any]:
+    return {entry["property"]: entry["value"] for entry in item.get("customProperties", ())}
+
+
 def _column(item: Mapping[str, Any]) -> ContractColumn:
-    kind, options = item["logicalType"], item.get("logicalTypeOptions", {})
+    kind, options, extra = item["logicalType"], item.get("logicalTypeOptions", {}), _extra(item)
     return ContractColumn(
         item["name"],
         (item["name"], *(other["synonym"] for other in item.get("synonyms", ()))),
@@ -94,7 +105,21 @@ def _column(item: Mapping[str, Any]) -> ContractColumn:
         item.get("required", False),
         options,
         frozenset(value["value"] for value in item.get("enum", ())),
+        extra["oldestDays"] * DAY if "oldestDays" in extra else None,
+        extra.get("notAfter"),
+        {value: tuple(names) for value, names in extra.get("requiredByValue", {}).items()},
     )
+
+
+def _check_links(columns: Iterable[ContractColumn]) -> None:
+    """A rule about a column that is not there, or about the date of one without dates, would never reject a row."""
+    names, dates = {column.name for column in columns}, {column.name for column in columns if column.kind == "timestamp"}
+    for column in columns:
+        if missing := {name for needed in column.needs.values() for name in needed} - names:
+            raise ValueError(f"{column.name} needs {', '.join(sorted(missing))}, which is not a column")
+        dated = {column.name, column.not_after or column.name} if column.oldest is not None or column.not_after else set[str]()
+        if dated - dates:
+            raise ValueError(f"{column.name} has the limits of a date, and {', '.join(sorted(dated - dates))} is not a timestamp")
 
 
 def _key(properties: Sequence[Mapping[str, Any]]) -> tuple[str, ...]:

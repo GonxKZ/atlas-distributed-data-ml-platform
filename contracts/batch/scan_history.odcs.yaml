@@ -24,11 +24,21 @@ schema:
         logicalType: string
         required: true
         enum: [{value: loaded}, {value: out_for_delivery}, {value: incident}, {value: delivered}, {value: failed}]
-      - {name: scanned_at, logicalType: timestamp, required: true}
+        customProperties:
+          - property: requiredByValue
+            value:
+              loaded: [package_id, driver_id]
+              out_for_delivery: [package_id, driver_id]
+              delivered: [package_id, driver_id]
+              failed: [package_id, driver_id]
+      - name: scanned_at
+        logicalType: timestamp
+        required: true
+        customProperties: [{property: oldestDays, value: 365}, {property: notAfter, value: uploaded_at}]
       - {name: depot_id, logicalType: integer, required: true, logicalTypeOptions: {format: i32, minimum: 1}}
       - {name: device_id, logicalType: string, required: true}
       - {name: driver_id, logicalType: integer, required: false, logicalTypeOptions: {format: i32, minimum: 1}}
       - {name: package_id, logicalType: string, required: false}
-      - {name: uploaded_at, logicalType: timestamp, required: true}
+      - {name: uploaded_at, logicalType: timestamp, required: true, customProperties: [{property: oldestDays, value: 365}]}
 slaProperties:
   - {property: retention, value: 365, unit: d}
