@@ -135,6 +135,19 @@ def test_the_address_of_the_database_is_a_secret(monkeypatch: pytest.MonkeyPatch
     assert list(CONNECTORS["orders"].read(elsewhere, piece))
 
 
+@pytest.mark.parametrize(
+    "address",
+    ["nonsense", "unknown://atlas:hunter2@db/company", "mysql://atlas:hunter2@db/company", "postgresql://atlas:hunter2@db:port/company"],
+    ids=["not an address", "no such database", "without its driver", "a port that is not a number"],
+)
+def test_an_address_that_leads_nowhere_is_an_error_of_configuration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, address: str) -> None:
+    monkeypatch.setenv("ATLAS_SOURCES_COMPANY_URL", address)
+    (piece,) = _pieces("orders", Paths(tmp_path), None, MINUTE)
+    with pytest.raises(ConfigurationError, match="ATLAS_SOURCES_COMPANY_URL") as error:
+        list(CONNECTORS["orders"].read(Paths(tmp_path), piece))
+    assert "hunter2" not in str(error.value)
+
+
 def _left(home: Path, source: str) -> Path:
     """Where somebody from outside leaves a file for that source."""
     (home / "feed" / source).mkdir(parents=True)

@@ -40,7 +40,7 @@ class SqlTable:
 
     def read(self, paths: Paths, piece: Piece) -> Iterator[Mapping[str, object]]:
         since, until = piece.identity.split("/")
-        engine = create_engine(_address(paths))
+        engine = _engine(paths)
         try:
             yield from self._rows(engine, int(since) if since else None, int(until))
         except SQLAlchemyError as error:
@@ -59,8 +59,15 @@ class SqlTable:
                 yield dict(row)
 
 
-def _address(paths: Paths) -> str:
+def _engine(paths: Paths) -> Engine:
     """The address never goes into a message: it carries the password."""
+    try:
+        return create_engine(_address(paths))
+    except (SQLAlchemyError, ImportError, ValueError) as error:
+        raise ConfigurationError(f"ATLAS_SOURCES_COMPANY_URL is not the address of a database that Atlas can open: {type(error).__name__}") from error
+
+
+def _address(paths: Paths) -> str:
     configured = SourceSettings().company_url
     if configured is not None:
         return configured.get_secret_value()
