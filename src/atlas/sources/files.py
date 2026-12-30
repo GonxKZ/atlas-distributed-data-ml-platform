@@ -86,7 +86,10 @@ class Files:
 
 def from_spreadsheet(content: bytes) -> Rows:
     """CSV as a spreadsheet in Spanish writes it: semicolons between columns, and a comma for the decimals."""
-    for row in csv.DictReader(io.StringIO(content.decode("utf-8-sig")), delimiter=";"):
+    rows = csv.DictReader(io.StringIO(content.decode("utf-8-sig")), delimiter=";")
+    for row in rows:
+        if None in row:
+            raise ValueError(f"line {rows.line_num} has more values than columns")
         yield {name: value.replace(",", ".") if value and _DECIMAL_COMMA.fullmatch(value) else value for name, value in row.items()}
 
 

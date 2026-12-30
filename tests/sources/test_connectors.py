@@ -192,11 +192,12 @@ def test_a_file_that_would_not_fit_in_memory_is_not_read(tmp_path: Path, monkeyp
     [
         ("rates", b"parcel_type\n\xff\xfe"),
         ("rates", b"parcel_type\n" + b"x" * 200_000),
+        ("rates", b"parcel_type;valid_from\nsmall;2020-01-01;3,50"),
         ("scan_history", b"a;b\n1;2"),
         ("scan_history", b"PAR1 and nothing else PAR1"),
         ("scan_history", b""),
     ],
-    ids=["another encoding", "an endless value", "not Parquet", "almost Parquet", "empty"],
+    ids=["another encoding", "an endless value", "more values than columns", "not Parquet", "almost Parquet", "empty"],
 )
 def test_a_file_that_nobody_can_read_is_refused_by_its_name(tmp_path: Path, name: str, content: bytes) -> None:
     _left(tmp_path, name).write_bytes(content)
