@@ -16,7 +16,7 @@ from atlas.core.models import GateReport, GateResult
 from atlas.core.plugins import discover
 from atlas.features.matrix import build_matrix
 from atlas.models import metrics
-from atlas.models.training import within
+from atlas.models.training import check_both, within
 from atlas.modules import LoadedModel
 from atlas.runtime import Runtime
 
@@ -43,7 +43,9 @@ class Trial:
 
     @cached_property
     def test(self) -> TrainingSet:
-        return within(self.data, self.candidate.split.test)
+        rows = within(self.data, self.candidate.split.test)
+        check_both("test", rows.late)
+        return rows
 
     @cached_property
     def day(self) -> NDArray[Any]:

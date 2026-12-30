@@ -9,7 +9,7 @@ from uuid import uuid4
 import numpy as np
 
 from atlas.core.errors import RefusedError
-from atlas.core.features import FeatureService, TrainingSet
+from atlas.core.features import FeatureService, Floats, TrainingSet
 from atlas.core.lineage import table
 from atlas.core.models import Candidate, LabeledRows, Period, Recipe, Split
 from atlas.core.settings import ROOT
@@ -29,13 +29,18 @@ def rows_of(data: TrainingSet, service: FeatureService, period: Period) -> Label
     return LabeledRows(service.columns, build_matrix(rows.requests, rows.joined, service), rows.late, rows.weight)
 
 
+def check_both(name: str, late: Floats) -> None:
+    """Without some of each, there is nothing to learn from those days and no way to judge with them."""
+    if len(np.unique(late)) < 2:
+        raise RefusedError(f"the {name} days have {len(late)} parcels, and a model needs some late and some on time")
+
+
 def train(runtime: Runtime, recipe: Recipe, service: FeatureService, data: TrainingSet, split: Split, seed: int) -> Candidate:
     inputs = [table(name, snapshot) for name, snapshot in data.snapshots.items()]
     with step(runtime, "models.train", partition=recipe.name, inputs=inputs) as current:
         training, validation = rows_of(data, service, split.training), rows_of(data, service, split.validation)
-        for name, block in (("training", training), ("validation", validation)):
-            if len(np.unique(block.late)) < 2:
-                raise RefusedError(f"the {name} days have {len(block.late)} parcels, and a model needs some late and some on time")
+        check_both("training", training.late)
+        check_both("validation", validation.late)
         model = recipe.fit(training, validation, seed)
         judged = validation.late, model.predict(validation.matrix), validation.weight
         found = {name: float(getattr(metrics, name)(*judged)) for name in ("auc", "log_loss", "brier", "calibration_gap")}

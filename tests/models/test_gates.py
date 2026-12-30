@@ -248,6 +248,22 @@ def test_the_whole_way_with_the_real_gates(installation: Runtime, data: Training
     assert champion(runtime) == first
 
 
+@pytest.mark.parametrize("left", ["nothing", "only parcels on time"])
+def test_without_enough_test_days_the_verdict_is_a_rejection(installation: Runtime, data: TrainingSet, left: str) -> None:
+    """The recipes see the first two blocks, so a version can be trained and registered before anybody notices."""
+    runtime, asked = installation, data.requests.requested_at
+    kept = data.select((asked < SPLIT.test.start) | (data.late == 0) & (left != "nothing"))
+    known = publish(runtime, kept)
+    runtime.lake.ensure(SPECS["gold.predictions"])
+    version = register(runtime, train(runtime, "courier_rate", SERVICE, known, SPLIT, 7), actor=ME)
+    report = evaluate(runtime, version, known, actor=ME)
+    assert not report.passed
+    failed = {result.gate: result.detail for result in report.results if not result.passed}
+    assert "calibration" in failed
+    assert all("test days" in reason for reason in failed.values()), failed
+    assert Ledger(runtime).events()[-1].event is ModelEventKind.REJECTED
+
+
 def test_a_gate_that_cannot_look_does_not_pass(installation: Runtime, data: TrainingSet) -> None:
     """The model was changed after registering it: the report says why, and nothing is raised."""
     runtime, known = installation, publish(installation, data)
