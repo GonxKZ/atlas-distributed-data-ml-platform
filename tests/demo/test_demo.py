@@ -35,7 +35,7 @@ pytestmark = pytest.mark.xdist_group("demo")
 """The run takes minutes, so one worker makes it once and has all the tests that look at it. It needs ``--dist loadgroup``."""
 
 SMALL = plan(seed=10, days=24)
-"""A small world whose candidate passes every gate, so that the run goes the whole way. Most of them are too small for that."""
+"""A small world whose candidate passes every gate, so that the run goes the whole way. In some others there is too little to tell it by."""
 
 type Picture = dict[str, object]
 
