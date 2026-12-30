@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import timedelta
 from typing import Any
 
@@ -15,12 +16,12 @@ from atlas.core.control import check_results, decision_costs, hub_rates, lineage
 from atlas.core.errors import RefusedError
 from atlas.core.tables import BUILT_TABLES, training_table
 from atlas.lake.api import PUBLISHED
-from atlas.modules import Stage, Transforms
+from atlas.modules import Stage, TransformReport, Transforms
 from atlas.runtime import Runtime
 from atlas.transforms.api import publish_gold, transform
 from tests.tables import landing_of, put
 
-from .conftest import PARCELS, VIEWS, Bench, Night, States, night
+from .conftest import ASKED_WRONG, PARCELS, STRANGE, VIEWS, Bench, Night, States, night
 
 _: Transforms = transforms_api
 
@@ -90,6 +91,41 @@ def test_the_facts_of_a_night(bench: Bench) -> None:
     assert labels["late"]["closed_at"] == bench.at(98 - 72)
 
 
+def test_no_strange_row_stops_a_night_or_changes_a_closed_label(strange: tuple[Bench, TransformReport]) -> None:
+    bench, report = strange
+    runtime = bench.runtime
+    counted = {check.check: check.observed for check in report.checks if not check.passed}
+    assert counted == {
+        "deliveries_without_a_date": 2,
+        "requests_that_nobody_can_use": len(ASKED_WRONG) + 1,
+        "requests_without_order": len(ASKED_WRONG) + 1 + 3,
+    }, "what stays out is counted, and stops nobody"
+
+    # A delivery from before its loading is a clock that was wrong: it is known that the parcel was delivered, and not when.
+    deliveries = _rows(runtime, "silver.deliveries", "parcel_id")
+    slow = [deliveries[name] for name in ("slow-clock", "slow-clock-known-too-late")]
+    assert [(row["delivered_at"], row["is_late"], row["known_at"]) for row in slow] == [(None, None, bench.at(94)), (None, None, bench.at(10))]
+
+    # Of two readings of the same thing counts the one that arrived first. The other one can come when the label is closed.
+    twice = deliveries["delivered-twice"], deliveries["loaded-twice"]
+    assert (twice[0]["delivered_at"], twice[0]["known_at"], twice[1]["loaded_at"]) == (bench.at(94), bench.at(94), bench.at(97))
+    labels = _rows(runtime, "gold.labels", "parcel_id")
+    found = {parcel.name: labels[parcel.name]["is_late"] for parcel in STRANGE if parcel.name in labels}
+    assert found == {"slow-clock-known-too-late": True, "delivered-twice": False, "loaded-twice": False, "promise-corrected-too-late": False}
+    assert labels["loaded-twice"]["closed_at"] == bench.at(97 - 72)
+    assert deliveries["promise-corrected-too-late"]["is_late"] is True, "whoever asks today gets the promise of today"
+
+    # What no model can use stays out, and its parcel does not come back as one that nobody asked for.
+    requests = {row["parcel_id"] for row in _rows(runtime, "gold.prediction_requests", "request_id").values()}
+    usual = {parcel.name for parcel in PARCELS} - {"only-known-later"}
+    assert requests == usual | {parcel.name for parcel in STRANGE} - {"loaded-in-1970", "promised-for-the-year-9000"}
+    assert not {*ASKED_WRONG, "with-the-id-of-another"} & labels.keys()
+
+    # A single reading of 1970 would be a row for each courier and each midnight since then.
+    midnights = Counter(row["event_at"] for row in runtime.lake.read("gold.courier_daily", at=PUBLISHED).to_pylist())
+    assert midnights == {bench.at(24): 4, bench.at(0): 4}
+
+
 def test_the_rate_of_a_courier_counts_each_label_by_its_weight(done: Night) -> None:
     bench = done.bench
     rows = bench.runtime.lake.read("gold.courier_daily", at=PUBLISHED).to_pylist()
@@ -100,9 +136,7 @@ def test_the_rate_of_a_courier_counts_each_label_by_its_weight(done: Night) -> N
     assert last[2]["late_rate_28d"] == pytest.approx((1 + 20 * general) / (1 + 20))
     assert last[3]["late_rate_28d"] == pytest.approx((10 + 20 * general) / (10 + 20))
     assert [last[courier]["deliveries_28d"] for courier in (1, 2, 3)] == [5, 1, 1], "the reassigned parcel does not count"
-    before = [row for row in rows if row["event_at"] < bench.at(24)]
-    assert before
-    assert {(row["late_rate_28d"], row["deliveries_28d"]) for row in before} == {(None, 0)}, "nothing was closed yet"
+    assert {row["event_at"] for row in rows} == {bench.at(24), bench.at(0)}, "before the first label that closed there is nothing to tell"
 
 
 def test_the_training_set_only_has_what_could_be_read(done: Night) -> None:

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -50,6 +50,26 @@ PARCELS = (
     Parcel("reassigned", loaded=99, delivered=95, decision=Decision.REASSIGN, courier=2),
     Parcel("left-alone", loaded=99, delivered=70, decision=Decision.HOLDOUT, courier=3),
 )
+STRANGE = (
+    Parcel("slow-clock", loaded=98, delivered=98.05, uploaded=94, courier=4),
+    Parcel("slow-clock-known-too-late", loaded=98, delivered=98.05, uploaded=10, courier=4),
+    Parcel("delivered-twice", loaded=98, delivered=94, courier=4),
+    Parcel("loaded-twice", loaded=97, delivered=93, courier=4),
+    Parcel("promise-corrected-too-late", loaded=98, delivered=94, courier=4),
+    Parcel("loaded-in-1970", loaded=MIDNIGHT / HOUR, courier=4),
+    Parcel("promised-for-the-year-9000", loaded=98, delivered=94, courier=4),
+)
+"""What a clock that is wrong, a second reading or a late correction leave behind, one parcel for each thing."""
+ASKED_WRONG: Mapping[str, Mapping[str, str]] = {
+    "with-a-capital": {"parcel_type": "Small"},
+    "of-an-unknown-type": {"parcel_type": "unheard of"},
+    "for-the-year-10000": {"promised_at": "9999-12-31T23:59:59.999999-12:00"},
+    "for-the-year-0": {"promised_at": "0001-01-01T00:00:00+12:00"},
+    "for-the-year-9000": {"promised_at": "9000-01-01T00:00:00+00:00"},
+    "without-a-distance": {"distance_km": "far"},
+    "in-metres": {"distance_km": "4250.0"},
+}
+"""Requests that the service refuses today, and that the lake may have from another day."""
 PROMISE = 8
 """Hours from loading to the promise."""
 
@@ -119,12 +139,12 @@ class Bench:
         )
 
 
-def _facts(runtime: Runtime) -> Bench:
+def _facts(runtime: Runtime, parcels: Sequence[Parcel] = PARCELS) -> Bench:
     """Half of the readings arrived by the stream and the other half were there before; some of them by both ways."""
     bench = Bench(runtime)
     migrate(runtime)
-    orders = [bench.order(parcel, parcel.ordered or 105, 5.0, number) for number, parcel in enumerate(PARCELS)]
-    orders += [bench.order(parcel, parcel.corrected, 7.0, 100 + number) for number, parcel in enumerate(PARCELS) if parcel.corrected]
+    orders = [bench.order(parcel, parcel.ordered or 105, 5.0, number) for number, parcel in enumerate(parcels)]
+    orders += [bench.order(parcel, parcel.corrected, 7.0, 100 + number) for number, parcel in enumerate(parcels) if parcel.corrected]
     put(runtime.lake, landing_of("orders"), orders)
     old = [bench.at(48).date(), bench.at(24 * 40).date()]
     rates = [
@@ -135,7 +155,7 @@ def _facts(runtime: Runtime) -> Bench:
 
     stream: list[dict[str, object]] = []
     history: list[dict[str, object]] = []
-    for number, parcel in enumerate(PARCELS):
+    for number, parcel in enumerate(parcels):
         scans = [bench.scan(parcel, "loaded", parcel.loaded, parcel.loaded, 2 * number)]
         if parcel.delivered is not None:
             scans.append(bench.scan(parcel, "delivered", parcel.delivered, parcel.uploaded or parcel.delivered, 2 * number + 1))
@@ -149,11 +169,33 @@ def _facts(runtime: Runtime) -> Bench:
     rows = [{names[name]: value for name, value in scan.items() if name in names} | bench.provenance(n) for n, scan in enumerate([*history, stream[1]])]
     put(runtime.lake, landing_of("scan_history"), rows)
 
-    asked = [parcel for parcel in PARCELS if parcel.decision]
+    asked = [parcel for parcel in parcels if parcel.decision]
     records = [bench.prediction(parcel, parcel.decision or Decision.KEEP) for parcel in asked]
     records += [bench.prediction(parcel, Decision.KEEP, shadow_of=f"answer {parcel.name}") for parcel in asked]
     # The service forgets a request after a week. Whoever uses its id again gets another answer.
     records.append(records[0].model_copy(update={"prediction_id": "answer again", "requested_at": bench.until - HOUR, "decision": Decision.KEEP}))
+    runtime.lake.append("gold.predictions", records_table(records))
+    return bench
+
+
+def _strange_facts(runtime: Runtime) -> Bench:
+    """The same lake, with every row that has stopped a night or changed what was already closed."""
+    named = {parcel.name: parcel for parcel in STRANGE}
+    asked = {name: Parcel(name, loaded=98, delivered=94, courier=4) for name in (*ASKED_WRONG, "with-the-id-of-another")}
+    bench = _facts(runtime, (*PARCELS, *STRANGE, *asked.values()))
+    again = [
+        bench.scan(named["delivered-twice"], "delivered", 94.5, 10, 901) | {"event_id": "delivered again"},
+        bench.scan(named["loaded-twice"], "loaded", 101, 10, 902) | {"event_id": "loaded again"},
+    ]
+    put(runtime.lake, SPECS["staging.parcel_scans"], again)
+    versions = [
+        bench.order(named["promise-corrected-too-late"], 5, 5.0, 901) | {"promised_at": bench.at(96)},
+        bench.order(named["promised-for-the-year-9000"], 104, 5.0, 902) | {"promised_at": datetime(9000, 1, 1, tzinfo=UTC)},
+    ]
+    put(runtime.lake, landing_of("orders"), versions)
+    answers = {name: bench.prediction(parcel, Decision.KEEP) for name, parcel in asked.items()}
+    records = [answers[name].model_copy(update={"request_inputs": {**answers[name].request_inputs, **wrong}}) for name, wrong in ASKED_WRONG.items()]
+    records.append(answers["with-the-id-of-another"].model_copy(update={"request_id": "loading on-time"}))
     runtime.lake.append("gold.predictions", records_table(records))
     return bench
 
@@ -199,6 +241,14 @@ def bench(runtime: Runtime) -> Bench:
 @pytest.fixture
 def states(bench: Bench) -> States:
     return _states(bench)
+
+
+@pytest.fixture(scope="module")
+def strange(tmp_path_factory: pytest.TempPathFactory) -> Iterator[tuple[Bench, TransformReport]]:
+    """A night over everything strange at once. It is already published, so nothing of it could stop the others."""
+    with open_runtime(profile=Profile.LIGHT, paths=Paths(tmp_path_factory.mktemp("strange")), clock=ManualClock(MIDNIGHT)) as runtime:
+        bench = _strange_facts(runtime)
+        yield bench, night(bench)
 
 
 @dataclass(frozen=True, slots=True)
