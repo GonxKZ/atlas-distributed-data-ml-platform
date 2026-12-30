@@ -168,6 +168,20 @@ def test_a_wrong_row_that_is_read_again_because_of_the_overlap_is_noted_once(run
     assert runtime.lake.read("bronze.batch_rejected").num_rows == 1
 
 
+def test_an_order_whose_date_is_not_a_date_is_refused_by_the_name_of_its_source(runtime: Runtime, company: Company) -> None:
+    """SQLite keeps any text in a column of dates, and its driver stops at the first one that it cannot read."""
+    engine = create_engine(sqlite(runtime.paths.feed / "company.db"))
+    with engine.begin() as connection:
+        connection.execute(text("update orders set promised_at = 'tomorrow' where parcel_id = (select max(parcel_id) from orders)"))
+    with pytest.raises(RefusedError, match="orders"):
+        ingest(runtime, "orders")
+    assert _mark(runtime, "orders") is None
+    with engine.begin() as connection:
+        connection.execute(text("update orders set promised_at = updated_at where promised_at = 'tomorrow'"))
+    engine.dispose()
+    assert ingest(runtime, "orders").rows > 250
+
+
 def test_a_source_that_nobody_has_written_is_an_error(runtime: Runtime) -> None:
     with pytest.raises(ConfigurationError, match="weather"):
         ingest(runtime, "weather")

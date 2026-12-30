@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import io
 import os
 from collections.abc import Callable, Iterator
 from dataclasses import replace
@@ -9,6 +10,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import cast
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 from atlas.core.addresses import sqlite
@@ -200,6 +203,21 @@ def test_a_file_that_would_not_fit_in_memory_is_not_read(tmp_path: Path, monkeyp
         _pieces("rates", Paths(tmp_path), None, MINUTE)
 
 
+def test_a_file_whose_name_is_not_text_is_refused_by_its_name(tmp_path: Path) -> None:
+    """For Linux a name is any bytes, and these ones are of nobody's alphabet."""
+    file = _left(tmp_path, "rates")
+    os.close(os.open(os.fsencode(file) + b"-\xff", os.O_CREAT))
+    with pytest.raises(RefusedError, match=r"from-outside-\\udcff") as error:
+        _pieces("rates", Paths(tmp_path), None, MINUTE)
+    str(error.value).encode()
+
+
+def _dated(instant: int, zone: str) -> bytes:
+    file = io.BytesIO()
+    pq.write_table(pa.table({"scanned_at": pa.array([instant], pa.timestamp("us", tz=zone))}), file)  # pyright: ignore[reportUnknownMemberType]
+    return file.getvalue()
+
+
 @pytest.mark.parametrize(
     ("name", "content"),
     [
@@ -209,8 +227,10 @@ def test_a_file_that_would_not_fit_in_memory_is_not_read(tmp_path: Path, monkeyp
         ("scan_history", b"a;b\n1;2"),
         ("scan_history", b"PAR1 and nothing else PAR1"),
         ("scan_history", b""),
+        ("scan_history", _dated(253_402_300_800_000_000, "UTC")),
+        ("scan_history", _dated(0, "Mars/Phobos")),
     ],
-    ids=["another encoding", "an endless value", "more values than columns", "not Parquet", "almost Parquet", "empty"],
+    ids=["another encoding", "an endless value", "more values than columns", "not Parquet", "almost Parquet", "empty", "the year 10000", "nobody's time zone"],
 )
 def test_a_file_that_nobody_can_read_is_refused_by_its_name(tmp_path: Path, name: str, content: bytes) -> None:
     _left(tmp_path, name).write_bytes(content)

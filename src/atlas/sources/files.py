@@ -50,7 +50,7 @@ class Files:
             raise ConfigurationError(f"the company has not left the folder {self.folder}")
         chain, found = "", list[Piece]()
         for path in sorted(path for path in folder.iterdir() if path.suffix != ".part"):
-            identity = f"{path.name}:{hashlib.sha256(self._content(path)).hexdigest()}"
+            identity = f"{self._name(path)}:{hashlib.sha256(self._content(path)).hexdigest()}"
             chain = hashlib.sha256(f"{chain}/{identity}".encode()).hexdigest()
             found.append(Piece(identity, chain))
         done = len(list(takewhile(lambda piece: piece.mark != mark, found)))
@@ -63,8 +63,16 @@ class Files:
             raise ConfigurationError(f"{name} changed while it was being loaded: the next reading will take it whole")
         try:
             yield from self.rows(content)
-        except (ValueError, OSError, csv.Error, pa.ArrowException) as error:
-            raise RefusedError(f"{name!r} in {self.folder} cannot be read: {error}") from error
+        except Exception as error:  # the bytes come from outside: whatever they break is their fault
+            raise RefusedError(f"{name!r} in {self.folder} cannot be read: {type(error).__name__}: {error}") from error
+
+    def _name(self, path: Path) -> str:
+        """For Linux a name is any bytes, and the ones that are not text could not be written in any table."""
+        try:
+            path.name.encode()
+        except UnicodeEncodeError as error:
+            raise RefusedError(f"the name of {path.name!r} in {self.folder} is not text") from error
+        return path.name
 
     def _content(self, path: Path) -> bytes:
         """The file is looked at once it is open, because its name could lead to another one a moment later.

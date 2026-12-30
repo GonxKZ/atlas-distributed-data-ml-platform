@@ -11,7 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from atlas.core.addresses import sqlite
 from atlas.core.clock import Micros, to_datetime
 from atlas.core.contracts import read_contract
-from atlas.core.errors import ConfigurationError
+from atlas.core.errors import ConfigurationError, RefusedError
 from atlas.core.ports import Piece, Repeats
 from atlas.core.settings import Paths
 from atlas.sources.settings import SourceSettings
@@ -45,6 +45,8 @@ class SqlTable:
             yield from self._rows(engine, int(since) if since else None, int(until))
         except SQLAlchemyError as error:
             raise ConfigurationError(f"{self.name} cannot be read: {type(error).__name__}") from error
+        except (ValueError, TypeError, ArithmeticError) as error:  # SQLite keeps any text in a column of dates
+            raise RefusedError(f"{self.name} has a value that is not of its column: {error}") from error
         finally:
             engine.dispose()
 
