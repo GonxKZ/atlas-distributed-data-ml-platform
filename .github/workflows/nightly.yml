@@ -1,0 +1,78 @@
+name: nightly
+
+on:
+  schedule:
+    - cron: "23 2 * * 1-6"
+    - cron: "23 2 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      suites: ${{ steps.plan.outputs.suites }}
+      java: ${{ steps.plan.outputs.java }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: plan
+        run: python3 tools/ci/plan.py --event nightly | tee -a "$GITHUB_OUTPUT"
+
+  integration:
+    needs: plan
+    if: needs.plan.outputs.suites != '[]'
+    uses: ./.github/workflows/integration.yml
+    with:
+      suites: ${{ needs.plan.outputs.suites }}
+      event: nightly
+
+  java:
+    needs: plan
+    if: needs.plan.outputs.java == 'true'
+    uses: ./.github/workflows/java.yml
+
+  latest:
+    name: With the latest versions that pyproject.toml admits
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.16
+          enable-cache: false
+      - run: uv sync --upgrade
+      - run: uv run --no-sync pytest --docker --numprocesses logical --dist loadgroup
+      - if: failure()
+        run: git diff --stat uv.lock && uv pip list
+
+  from-zero:
+    name: Install and test without any cache
+    if: github.event.schedule == '23 2 * * 0' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.16
+          enable-cache: false
+      - run: uv sync --frozen --no-cache
+      - run: uv run --no-sync pytest --docker --numprocesses logical --dist loadgroup

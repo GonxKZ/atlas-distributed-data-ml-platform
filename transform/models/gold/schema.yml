@@ -1,0 +1,15 @@
+models:
+  - name: prediction_requests
+    columns:
+      - {name: request_id, data_tests: [not_null, unique]}
+      - {name: distance_km, data_tests: [not_null]}
+      - name: parcel_type
+        data_tests: [not_null, {relationships: {arguments: {to: ref('rates'), field: parcel_type}}}]
+  - name: labels
+    columns:
+      - {name: parcel_id, data_tests: [not_null, unique]}
+      - {name: is_late, data_tests: [not_null]}
+      - {name: weight, data_tests: [{accepted_values: {arguments: {values: [0, 1, 10], quote: false}}}]}
+  - name: courier_daily
+    data_tests:
+      - unique_together: {arguments: {columns: [courier_id, event_at]}, config: {meta: {dimension: uniqueness}}}

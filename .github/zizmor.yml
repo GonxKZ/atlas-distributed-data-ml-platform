@@ -1,0 +1,4 @@
+rules:
+  # Actionlint 1.7.12 rejects the new "$/" form. No job that calls a workflow of this repository clones another one before.
+  self-repository:
+    disable: true

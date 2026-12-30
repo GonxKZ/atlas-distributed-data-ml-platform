@@ -1,0 +1,38 @@
+# Three containers of the image, without network, without privileges and without a place to write outside /data and /tmp.
+# Then the tests look at what they left in the volume.
+x-atlas: &atlas
+  image: atlas-suite-image
+  build: {context: ../../.., target: runtime, args: {COMMIT: "${GITHUB_SHA:-unknown}"}}
+  network_mode: none
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs: [/tmp]
+  volumes: ["data:/data"]
+  mem_limit: 3g
+
+services:
+  identity:
+    <<: *atlas
+    entrypoint: [python, -I, /probe.py, /data/identity.json]
+    volumes: ["data:/data", "./probe.py:/probe.py:ro"]
+  check:
+    <<: *atlas
+    entrypoint: [sh, -c, "atlas config check > /data/check.txt"]
+  demo:
+    <<: *atlas
+    entrypoint: [sh, -c, "atlas demo --seed 7 --days 24 --json > /data/demo.json"]
+  tests:
+    image: atlas-suite-image-tests
+    build: {context: ../../.., target: test}
+    command: [tests/stack/image]
+    environment: [SUITE_EVENT, SUITE_SHARD, SUITE_SHARDS]
+    volumes: ["data:/data:ro"]
+    mem_limit: 1g
+    depends_on:
+      identity: {condition: service_completed_successfully}
+      check: {condition: service_completed_successfully}
+      demo: {condition: service_completed_successfully}
+
+volumes:
+  data:

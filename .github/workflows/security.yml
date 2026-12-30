@@ -1,0 +1,112 @@
+name: security
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 4 * * 1"
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  UV_FROZEN: "1"
+
+jobs:
+  repository:
+    name: Secrets, workflows and Dockerfiles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.16
+      - name: Download the scanners
+        run: |
+          python3 tools/ci/binaries.py gitleaks actionlint hadolint --to "$RUNNER_TEMP/bin"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - name: No secrets in any commit
+        run: gitleaks git --redact --no-banner --verbose .
+      - run: actionlint -color
+      - run: uvx zizmor@1.33.1 --no-online-audits .github
+      - name: Dockerfiles
+        run: git ls-files '*Dockerfile*' | xargs --no-run-if-empty hadolint
+
+  code:
+    name: The code of Atlas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.16
+      - run: uv sync --only-group dev
+      - run: uv run --no-sync bandit --quiet --configfile pyproject.toml --recursive src tools
+      - run: >-
+          uvx semgrep@1.190.0 scan --error --metrics off
+          --config p/python --config p/security-audit --config p/secrets --config p/dockerfile --config p/github-actions .
+
+  dependencies:
+    name: Dependencies and their licenses
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.16
+      - run: uv sync
+      - name: Accepted advisories that have not expired
+        run: |
+          mkdir -p build
+          python3 tools/ci/exceptions.py trivy | tee build/trivyignore
+          python3 tools/ci/exceptions.py pip-audit > build/pip-audit.options
+      - name: Known vulnerabilities of what the lock installs
+        run: |
+          uv export --all-groups --no-emit-project --format requirements-txt --output-file build/requirements.txt --quiet
+          xargs --arg-file build/pip-audit.options \
+            uv run --no-sync pip-audit --requirement build/requirements.txt --require-hashes --disable-pip
+      - name: Known vulnerabilities and mistakes in the files
+        run: |
+          python3 tools/ci/binaries.py trivy --to "$RUNNER_TEMP/bin"
+          "$RUNNER_TEMP/bin/trivy" fs --scanners vuln,misconfig --include-dev-deps --skip-dirs .venv --ignorefile build/trivyignore --exit-code 1 .
+      - name: Every license can go with MIT
+        run: uv run --no-sync python tools/licenses.py --out build/licenses.csv
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: licenses
+          path: build/licenses.csv
+
+  image:
+    name: The image of Atlas
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: make image
+      - name: Accepted advisories that have not expired
+        run: |
+          mkdir -p build
+          python3 tools/ci/exceptions.py trivy | tee build/trivyignore
+      - name: Secrets inside, and known vulnerabilities when there is a version that fixes them
+        # MLflow has an error message that says what a key of Google looks like, and Trivy takes it for one. Nothing else is
+        # left out.
+        run: |
+          python3 tools/ci/binaries.py trivy --to "$RUNNER_TEMP/bin"
+          "$RUNNER_TEMP/bin/trivy" image --scanners vuln,secret --ignore-unfixed --ignorefile build/trivyignore --exit-code 1 \
+            --skip-files opt/atlas/.venv/lib/python3.12/site-packages/mlflow/utils/__pycache__/validation.cpython-312.pyc atlas

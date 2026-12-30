@@ -1,0 +1,9 @@
+piece = "pillow 13.0.0"
+
+[[accepted]]
+ids = ["CVE-2026-137940", "GHSA-rr9w-vmjp-9cg9"]
+expires = 2027-03-28
+reason = """
+It comes with MLflow and matplotlib, and there is no fixed version. The problem needs somebody to open a TIFF image from
+outside, and Atlas opens no images.
+"""

@@ -1,0 +1,17 @@
+name: atlas
+version: 1.0.0
+profile: atlas
+model-paths: [models]
+macro-paths: [macros]
+test-paths: [tests]
+flags:
+  send_anonymous_usage_stats: false
+  use_colors: false
+
+# The folder of a model says its schema and in which stage it runs: `facts` every night, `training` before training.
+models:
+  atlas:
+    +materialized: table
+    silver: {+schema: silver, +tags: [facts]}
+    gold: {+schema: gold, +tags: [facts]}
+    features: {+schema: gold, +tags: [training]}

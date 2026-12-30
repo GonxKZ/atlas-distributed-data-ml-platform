@@ -1,0 +1,9 @@
+# The two histories of each view: the estimated one, from before the platform, and the log of the publisher.
+sources:
+  - name: features
+    schema: gold
+    tables:
+      - {name: hub_activity_v1_history}
+      - {name: hub_activity_v1_log}
+      - {name: courier_history_v1_history}
+      - {name: courier_history_v1_log}

@@ -1,0 +1,151 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  UV_FROZEN: "1"
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      suites: ${{ steps.plan.outputs.suites }}
+      java: ${{ steps.plan.outputs.java }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 tools/ci/plan.py --event pull_request --base "$BASE" | tee -a "$GITHUB_OUTPUT"
+
+  style:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.16
+      - run: uv sync --only-group dev
+      - run: uv run --no-sync ruff format --check .
+      - run: uv run --no-sync ruff check . --output-format github
+
+  types:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.16
+      - run: uv sync
+      - run: uv run --no-sync pyright --threads
+
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.16
+      - run: uv sync
+      - name: Run the tests, also those that start containers
+        run: uv run --no-sync pytest --docker --numprocesses logical --dist loadgroup --durations 15 --cov src/atlas --cov-report json:build/coverage.json
+      - name: Show the coverage of each module
+        run: uv run --no-sync python tools/ci/coverage.py build/coverage.json >> "$GITHUB_STEP_SUMMARY"
+
+  configuration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.16
+      - run: uv sync
+      - run: python3 tools/ci/binaries.py promtool --to "$RUNNER_TEMP/bin"
+      - name: Check the Compose and Prometheus files that there are
+        run: PATH="$RUNNER_TEMP/bin:$PATH" uv run --no-sync python tools/ci/configurations.py
+      - name: Check the settings
+        run: uv run --no-sync atlas config check
+      - name: Check the dbt project
+        run: >-
+          uv run --no-sync dbt --warn-error parse --project-dir transform --profiles-dir transform
+          --target-path "$RUNNER_TEMP/dbt" --log-path "$RUNNER_TEMP/dbt"
+
+  demo:
+    name: The orders of the documents
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.16
+      - name: Install Atlas and run the whole platform, as they are written
+        timeout-minutes: 6
+        run: python3 tools/ci/orders.py README.md docs/desarrollo.md docs/configuracion.md
+
+  security:
+    uses: ./.github/workflows/security.yml
+
+  integration:
+    needs: plan
+    if: needs.plan.outputs.suites != '[]'
+    uses: ./.github/workflows/integration.yml
+    with:
+      suites: ${{ needs.plan.outputs.suites }}
+      event: pull_request
+
+  java:
+    needs: plan
+    if: needs.plan.outputs.java == 'true'
+    uses: ./.github/workflows/java.yml
+
+  required:
+    if: always()
+    needs: [plan, style, types, tests, configuration, demo, security, integration, java]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job has passed, and the plan says why the skipped ones were not needed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          jq --raw-output --exit-status '
+            . as $jobs
+            | [ (if $jobs.plan.outputs.suites == "[]" then "integration" else empty end),
+                (if $jobs.plan.outputs.java == "false" then "java" else empty end) ] as $spare
+            | [ to_entries[] | select(.value.result != "success") | select((.value.result == "skipped" and (.key | IN($spare[]))) | not) ]
+            | if length == 0 then "every job passed" else (map("\(.key): \(.value.result)") | join(", ") | halt_error(1)) end
+          ' <<<"$RESULTS"

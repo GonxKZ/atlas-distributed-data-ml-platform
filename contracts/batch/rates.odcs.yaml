@@ -1,0 +1,39 @@
+apiVersion: v3.2.0
+kind: DataContract
+id: 0c0a5c34-6a83-4a52-9d2b-6f2a3b1f7a02
+name: rates
+version: 1.1.0
+status: active
+domain: company
+description:
+  purpose: Price of a delivery, penalty for arriving late and cost of sending a parcel apart, by type of parcel.
+  limitations: It comes from a spreadsheet, with decimal commas and no key that the source checks.
+team:
+  name: company
+servers:
+  - {server: company, type: local, path: rates/*.csv, format: csv, encoding: UTF-8}
+schema:
+  - name: rates
+    physicalName: bronze.rates
+    physicalType: file
+    logicalType: object
+    properties:
+      - name: parcel_type
+        logicalType: string
+        required: true
+        primaryKey: true
+        primaryKeyPosition: 1
+        enum: [{value: envelope}, {value: small}, {value: medium}, {value: large}, {value: pallet}]
+      - {name: valid_from, logicalType: date, required: true, primaryKey: true, primaryKeyPosition: 2}
+      - {name: delivery_price, logicalType: number, required: true, logicalTypeOptions: {minimum: 0, maximum: 1000}, description: Euros.}
+      - name: late_penalty
+        logicalType: number
+        required: true
+        logicalTypeOptions: {minimum: 0, maximum: 1000}
+        description: Euros.
+        synonyms:
+          - {synonym: delay_penalty, description: Name of the column since the second price list.}
+      - {name: reassign_cost, logicalType: number, required: true, logicalTypeOptions: {minimum: 0, maximum: 1000}, description: Euros.}
+slaProperties:
+  - {property: retention, value: 3650, unit: d}
+  - {property: latency, value: 9600, unit: h, element: rates.valid_from}

@@ -1,0 +1,50 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.16
+          enable-cache: false
+      - name: The tag, the project and the changelog say the same version
+        run: |
+          mkdir -p build
+          version="${GITHUB_REF_NAME#v}"
+          test "$(uv version --short)" = "$version"
+          python3 tools/changelog.py notes "$version" > build/notes.md
+          echo "version=$version" >> "$GITHUB_ENV"
+      - name: The source with its digest, and the licenses of what it installs
+        run: |
+          git archive --prefix "atlas-$version/" --output "build/atlas-$version.tar.gz" HEAD
+          uv sync --frozen --no-dev
+          uv run --no-sync python tools/licenses.py --out build/licenses.csv
+          cd build && sha256sum "atlas-$version.tar.gz" licenses.csv > SHA256SUMS
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "Atlas $version" --notes-file build/notes.md
+          "build/atlas-$version.tar.gz" build/licenses.csv build/SHA256SUMS
