@@ -16,13 +16,15 @@ from pydantic import ValidationError
 from sqlalchemy import delete, update
 
 import atlas.serving.api as serving_api
-from atlas.core.clock import MINUTE, ManualClock, from_datetime, to_datetime
+from atlas.core.clock import HOUR, MINUTE, SECOND, ManualClock, from_datetime, to_datetime
 from atlas.core.control import hub_rates, prediction_outbox
 from atlas.core.errors import ConfigurationError, ConflictError
 from atlas.core.features import RequestBlock, TrainingSet
 from atlas.core.predictions import Decision, left_alone, records_table
+from atlas.features.api import open_publisher
 from atlas.features.matrix import build_matrix
-from atlas.models.api import load, rollback, start_shadow, train
+from atlas.lake.api import migrate
+from atlas.models.api import evaluate, load, rollback, start_shadow, train
 from atlas.models.api import register as register_model
 from atlas.modules import Serving
 from atlas.runtime import Runtime
@@ -176,6 +178,25 @@ def test_a_candidate_in_the_shadow_scores_and_nobody_sees_it(ready: Runtime, kno
     keys: Mapping[Any, int] = {view.entity: 1 for view in SERVICE.views}
     expected = load(ready, second).model.predict(build_matrix(block, ready.online.join(SERVICE, keys), SERVICE))[0]
     assert hidden.score == expected != visible.score
+
+
+def test_a_shadow_that_begins_with_the_service_open_can_pass_its_gate(ready: Runtime, known: TrainingSet, clock: ManualClock) -> None:
+    """The service asks every ten seconds who is in the shadow, and somebody asks for a prediction before it knows."""
+    migrate(ready)
+    serve(ready, known, "courier_rate")
+    second = register_model(ready, train(ready, "logistic", SERVICE, known, SPLIT, 7), actor=ME)
+    with open_predictor(ready) as predictor, open_publisher(ready) as publisher:
+        start_shadow(ready, second, actor=ME, reason="look at it")
+        predictor.predict(request(1))
+        clock.advance_to(clock.now() + 10 * SECOND)
+        assert predictor.refresh()
+        for number in range(2, 27):
+            predictor.predict(request(number))
+            clock.advance_to(clock.now() + HOUR)
+        publisher.run_once()
+    shadow = next(result for result in evaluate(ready, second, known, actor=ME).results if result.gate == "shadow")
+    assert shadow.passed, shadow.detail
+    assert "25 of 25" in shadow.detail
 
 
 def test_a_shadow_that_cannot_be_loaded_does_not_disturb(ready: Runtime, known: TrainingSet) -> None:

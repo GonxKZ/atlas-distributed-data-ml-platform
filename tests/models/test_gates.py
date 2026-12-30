@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import replace
 
 import numpy as np
@@ -130,18 +130,19 @@ def test_a_model_that_cannot_be_loaded_does_not_pass(installation: Runtime, data
     assert _judge(installation, "safe_load", data, good).passed
 
 
-def _answers(runtime: Runtime, count: int, *, shadowed: int) -> None:
+def _answers(runtime: Runtime, count: int, *, missed: Collection[int] = ()) -> None:
+    """The last ``count`` minutes, with a request in each one. Those of the minutes ``missed`` have no answer of the candidate."""
     now = runtime.clock.now()
 
-    def record(number: int, version: int, shadow_of: str | None) -> PredictionRecord:
+    def record(minute: int, version: int, shadow_of: str | None) -> PredictionRecord:
         return PredictionRecord(
-            prediction_id=f"{version} {number}",
-            request_id=str(number),
-            parcel_id=f"P{number}",
+            prediction_id=f"{version} {now - minute * MINUTE}",
+            request_id=str(now - minute * MINUTE),
+            parcel_id=f"P{minute}",
             hub_id=1,
             courier_id=1,
             zone_id=1,
-            requested_at=now - number * MINUTE,
+            requested_at=now - minute * MINUTE,
             feature_service=SERVICE.name,
             model_name="late_delivery",
             model_version=version,
@@ -158,7 +159,9 @@ def _answers(runtime: Runtime, count: int, *, shadowed: int) -> None:
             service_version="test",
         )
 
-    records = [record(number, 1, None) for number in range(1, count + 1)] + [record(number, 2, f"1 {number}") for number in range(1, shadowed + 1)]
+    minutes = range(1, count + 1)
+    records = [record(minute, 1, None) for minute in minutes]
+    records += [record(minute, 2, f"1 {now - minute * MINUTE}") for minute in minutes if minute not in missed]
     runtime.lake.ensure(SPECS["gold.predictions"])
     runtime.lake.append("gold.predictions", records_table(records))
 
@@ -175,7 +178,7 @@ def test_shadow(installation: Runtime, data: TrainingSet, clock: ManualClock) ->
     assert (never.passed, "never" in never.detail) == (False, True)
     _start_shadow(installation)
     clock.advance_to(clock.now() + 23 * HOUR)
-    _answers(installation, 100, shadowed=100)
+    _answers(installation, 100)
     early = _judge(installation, "shadow", data, good)
     assert (early.passed, early.observed) == (False, 23)
     clock.advance_to(clock.now() + HOUR)
@@ -187,10 +190,33 @@ def test_shadow(installation: Runtime, data: TrainingSet, clock: ManualClock) ->
 def test_a_request_without_its_shadow_is_an_error(installation: Runtime, data: TrainingSet, clock: ManualClock) -> None:
     _start_shadow(installation)
     clock.advance_to(clock.now() + 25 * HOUR)
-    _answers(installation, 100, shadowed=99)
+    _answers(installation, 100, missed={50})
     result = _judge(installation, "shadow", data, good)
     assert not result.passed
     assert "99 of 100" in result.detail
+
+
+def test_what_was_asked_before_the_service_knew_of_the_shadow_is_nobodys_error(installation: Runtime, data: TrainingSet, clock: ManualClock) -> None:
+    """The service takes seconds to find out. Its day begins with the last request that nobody could give to the candidate."""
+    _start_shadow(installation)
+    clock.advance_to(clock.now() + 3 * MINUTE)
+    _answers(installation, 3, missed={2, 3})
+    clock.advance_to(clock.now() + 24 * HOUR - 2 * MINUTE - 1)
+    _answers(installation, 100)
+    early = _judge(installation, "shadow", data, good)
+    assert (early.passed, early.observed) == (False, pytest.approx(24, abs=1e-6))
+    clock.advance_to(clock.now() + 1)
+    enough = _judge(installation, "shadow", data, good)
+    assert enough.passed, enough.detail
+    assert "101 of 101" in enough.detail
+
+
+def test_a_candidate_that_never_answered_does_not_pass(installation: Runtime, data: TrainingSet, clock: ManualClock) -> None:
+    _start_shadow(installation)
+    clock.advance_to(clock.now() + 25 * HOUR)
+    _answers(installation, 100, missed=range(1, 101))
+    result = _judge(installation, "shadow", data, good)
+    assert (result.passed, "0 of 100" in result.detail) == (False, True)
 
 
 def test_a_shadow_that_nobody_asked_proves_nothing(installation: Runtime, data: TrainingSet, clock: ManualClock) -> None:
