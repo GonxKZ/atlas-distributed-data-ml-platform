@@ -26,6 +26,12 @@ from tools import licenses
         ("SSPL-1.0", False),
         ("LicenseRef-Proprietary", False),
         ("", False),
+        ("MIT and GPL-3.0-only", False),
+        ("MIT GPL-3.0-only", False),
+        ("Apache-2.0 / GPL-2.0-only", False),
+        ("(MIT) GPL-3.0-only", False),
+        ("MIT OR", False),
+        ("(MIT", False),
     ],
 )
 def test_what_can_go_with_mit(declared: str, verdict: bool) -> None:

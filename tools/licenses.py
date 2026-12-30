@@ -62,7 +62,7 @@ class Package:
 
 
 def compatible(expression: str) -> bool:
-    """Evaluate an SPDX expression: every part of an ``AND`` has to be fine, and one of an ``OR``."""
+    """Evaluate an SPDX expression: every part of an ``AND`` has to be fine, and one of an ``OR``. Text that is not one is not fine."""
     words = re.findall(r"[()]|[^\s()]+", expression)
 
     def either() -> bool:
@@ -82,13 +82,16 @@ def compatible(expression: str) -> bool:
     def one() -> bool:
         word = words.pop(0)
         fine = either() if word == "(" else word in _FINE
-        if word == "(":
-            words.pop(0)
+        if word == "(" and words.pop(0) != ")":
+            return False
         if words and words[0] == "WITH":
             del words[:2]
         return fine
 
-    return bool(words) and either()
+    try:
+        return either() and not words
+    except IndexError:  # it ends before it says everything
+        return False
 
 
 def declared(metadata: PackageMetadata) -> str:
