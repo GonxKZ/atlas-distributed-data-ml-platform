@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from importlib.metadata import version
 
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, Request, Response, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 
 from atlas.core.errors import ConfigurationError, ConflictError
@@ -45,6 +47,12 @@ def create(runtime: Runtime) -> FastAPI:
         if not predictor.ready:
             raise ConfigurationError("there is nothing to answer with yet")
         return {"version": predictor.version}
+
+    @app.exception_handler(RequestValidationError)
+    def refused(_: Request, error: RequestValidationError) -> Response:  # pyright: ignore[reportUnusedFunction]
+        """Which field is wrong and why, without what came in it: half a surrogate pair or a NaN cannot be sent back."""
+        problems = [{name: problem[name] for name in ("type", "loc", "msg")} for problem in error.errors()]
+        return Response(json.dumps({"detail": problems}), status.HTTP_422_UNPROCESSABLE_CONTENT, media_type="application/json")
 
     @app.exception_handler(ConflictError)
     def conflict(_: Request, error: Exception) -> JSONResponse:  # pyright: ignore[reportUnusedFunction]
