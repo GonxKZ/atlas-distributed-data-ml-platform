@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import json
 from collections.abc import Mapping
+from dataclasses import replace
 
 import pyarrow as pa
 from sqlalchemy import insert, select, update
 
-from atlas.core.checks import CheckResult, Dimension, save_checks
+from atlas.core.checks import CheckResult, Dimension, red_checks, save_checks
 from atlas.core.clock import Micros, to_datetime
 from atlas.core.contracts import DataContract, read_contract
 from atlas.core.control import extraction_marks
@@ -48,6 +49,7 @@ def run(runtime: Runtime, name: str) -> IngestionReport:
             mark = piece.mark
             _save_mark(runtime, name, mark, now)
             pieces, rows, rejected = pieces + 1, rows + added, rejected + wrong
+        _forgive(runtime, name, now)
         current.outputs[:] = [table(spec.name, runtime.lake.head(spec.name))]
         current.rows = rows
         current.detail |= {"pieces": pieces, "rejected": rejected}
@@ -87,6 +89,12 @@ def _judge(runtime: Runtime, connector: Connector, spec: TableSpec, piece: Piece
     save_checks(runtime.control, [result], now)
     if not result.passed:
         raise RefusedError(detail)
+
+
+def _forgive(runtime: Runtime, name: str, now: Micros) -> None:
+    """Everything that the source offers has entered, so a piece that was refused before is not there any more."""
+    red = [check for check in red_checks(runtime.control) if check.check == f"contract.{name}"]
+    save_checks(runtime.control, [replace(check, passed=True, detail="the piece that was refused has been taken away", observed=None) for check in red], now)
 
 
 def _put_aside(runtime: Runtime, connector: Connector, bad: _Bad, batch: str, now: Micros) -> int:

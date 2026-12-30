@@ -10,6 +10,7 @@ from sqlalchemy import create_engine, select, text
 
 import atlas.ingestion.api as ingestion_api
 from atlas.core.addresses import sqlite
+from atlas.core.checks import red_checks
 from atlas.core.clock import DAY, HOUR, ManualClock
 from atlas.core.contracts import read_contract
 from atlas.core.control import check_results, extraction_marks, task_runs
@@ -135,6 +136,17 @@ def test_a_piece_with_too_many_wrong_rows_does_not_enter_until_somebody_fixes_it
     _spoil(runtime, 0)
     assert ingest(runtime, "rates").rows == 40
     assert _last_check(runtime)[0]
+
+
+def test_a_refused_piece_that_somebody_takes_away_stops_nothing_any_more(runtime: Runtime, company: Company) -> None:
+    ingest(runtime, "rates")
+    _spoil(runtime, 3)
+    with pytest.raises(RefusedError):
+        ingest(runtime, "rates")
+    assert [red.check for red in red_checks(runtime.control)] == ["contract.rates"]
+    (runtime.paths.feed / "rates" / "rates-9999.csv").unlink()
+    assert ingest(runtime, "rates").pieces == 0
+    assert red_checks(runtime.control) == ()
 
 
 def test_a_source_that_changes_the_name_of_a_column_without_saying_it_is_stopped(runtime: Runtime, company: Company) -> None:
