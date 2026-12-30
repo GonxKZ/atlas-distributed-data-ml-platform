@@ -73,12 +73,13 @@ class Ledger:
 
     def shadow(self) -> int | None:
         """The last version that started to score apart, if nothing has been decided about it since then."""
-        events = self.events()
-        started = last(events, None, {ModelEventKind.SHADOWED})
-        if started is None:
-            return None
-        ended = last(events, started.version, _LEAVES_THE_SHADOW)
-        return started.version if ended is None or events.index(ended) < events.index(started) else None
+        decided = set[int]()
+        for event in reversed(self.events()):
+            if event.event is ModelEventKind.SHADOWED:
+                return None if event.version in decided else event.version
+            if event.event in _LEAVES_THE_SHADOW:
+                decided.add(event.version)
+        return None
 
     def _write(self, event: ModelEvent) -> None:
         with self._runtime.control.begin() as connection:

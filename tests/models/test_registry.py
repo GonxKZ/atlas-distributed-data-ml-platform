@@ -197,6 +197,8 @@ def test_only_the_last_candidate_that_nobody_has_judged_is_in_the_shadow(install
     assert shadow(runtime) == second
     Ledger(runtime).add(second, ModelEventKind.REJECTED, actor=ME, reason="no")
     assert shadow(runtime) is None
+    start_shadow(runtime, second, actor=ME, reason="look at it")
+    assert shadow(runtime) == second, "the same order again, in the same instant of a simulated clock"
     with pytest.raises(ConfigurationError, match="9"):
         start_shadow(runtime, 9, actor=ME, reason="who")
 
