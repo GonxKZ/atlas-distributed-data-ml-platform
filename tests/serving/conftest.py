@@ -17,7 +17,7 @@ __all__ = ["data", "installation", "template"]
 
 
 def request(number: int = 1, **changes: object) -> PredictionRequest:
-    fields = {"request_id": f"request {number}", "parcel_id": f"P{number:06}", "hub_id": 1, "courier_id": 1, "zone_id": 1}
+    fields = {"request_id": f"request-{number}", "parcel_id": f"P{number:06}", "hub_id": 1, "courier_id": 1, "zone_id": 1}
     fields |= {"distance_km": 7.4, "parcel_type": "small", "promised_at": to_datetime(MIDNIGHT + 6 * HOUR)}
     return PredictionRequest.model_validate(fields | changes)
 

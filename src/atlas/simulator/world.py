@@ -20,10 +20,11 @@ from numpy.typing import NDArray
 from atlas.core.clock import DAY, HOUR, MINUTE
 from atlas.core.errors import ConfigurationError
 from atlas.core.features import Floats, Instants
+from atlas.core.predictions import ParcelType
 from atlas.modules import WorldSpec
 
 HUBS, COURIERS, ZONES = 12, 240, 150
-PARCEL_TYPES: Final = ("envelope", "small", "medium", "large", "pallet")
+PARCEL_TYPES: Final = tuple(ParcelType)
 _TYPE_SHARE: Final = (0.25, 0.35, 0.25, 0.12, 0.03)
 _TYPE_EFFECT: Final = np.array([0, 0, 0.1, 0.35, 0.7])
 _REFERENCE_OFFLINE: Final = 0.30

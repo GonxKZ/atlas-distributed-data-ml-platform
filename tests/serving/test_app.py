@@ -37,7 +37,7 @@ def test_an_answer_has_the_shape_of_the_contract(client: TestClient, ready: Runt
     assert answer.status_code == 200
     body = answer.json()
     assert body.pop("prediction_id") == written(ready)[0].prediction_id
-    assert body == {"request_id": "request 1", "score": 0.1, "decision": "fallback", "model": "late_delivery", "version": None}
+    assert body == {"request_id": "request-1", "score": 0.1, "decision": "fallback", "model": "late_delivery", "version": None}
     assert client.post(ADDRESS, json=_body()).json()["prediction_id"] == written(ready)[0].prediction_id
     assert client.post(ADDRESS, json=_body(parcel_id="P000002")).status_code == 409
 
@@ -50,11 +50,14 @@ def test_an_answer_has_the_shape_of_the_contract(client: TestClient, ready: Runt
         {"distance_km": 1e9},
         {"hub_id": 0},
         {"hub_id": "1; drop table prediction_outbox"},
+        {"courier_id": 3_000_000_000},
         {"request_id": ""},
         {"request_id": "x" * 65},
+        {"request_id": "loading P000001"},
         {"parcel_id": "P" * 33},
-        {"parcel_type": "x" * 33},
+        {"parcel_type": "unheard of"},
         {"promised_at": "2026-06-01T18:00:00"},
+        {"promised_at": "9999-12-31T23:59:59.999999-12:00"},
         {"promised_at": "tomorrow"},
         {"requested_at": "2026-06-01T18:00:00Z"},
         {"hub_id": None},
@@ -82,7 +85,7 @@ def test_what_cannot_be_written_as_json_is_refused_without_repeating_it(client: 
 
 
 def test_text_that_looks_like_an_order_is_only_text(client: TestClient, ready: Runtime) -> None:
-    name = "'; drop table prediction_outbox; --"
+    name = "';drop/**/table/**/prediction_outbox;--"
     assert client.post(ADDRESS, json=_body(request_id=name)).status_code == 200
     assert client.post(ADDRESS, json=_body(request_id=name)).status_code == 200
     assert [record.request_id for record in written(ready)] == [name]

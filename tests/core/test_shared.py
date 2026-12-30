@@ -254,21 +254,48 @@ def test_a_check_keeps_its_dimension_and_its_limit() -> None:
     assert (row.dimension, row.passed, row.observed, row.partition) == ("completeness", False, 2.0, None)
 
 
-def test_the_api_refuses_metres_and_clocks_without_zone() -> None:
-    good = {
-        "request_id": "r1",
-        "parcel_id": "P1",
-        "hub_id": 1,
-        "courier_id": 2,
-        "zone_id": 3,
-        "distance_km": 7.4,
-        "parcel_type": "small",
-        "promised_at": "2026-12-28T18:00:00Z",
-    }
-    assert PredictionRequest.model_validate(good).promised_at.tzinfo is not None
-    for wrong in ({"distance_km": 7400}, {"distance_km": float("nan")}, {"promised_at": "2026-12-28T18:00:00"}, {"hub_id": 0}, {"requested_at": "x"}):
-        with pytest.raises(ValidationError):
-            PredictionRequest.model_validate({**good, **wrong})
+REQUEST: dict[str, Any] = {
+    "request_id": "r1",
+    "parcel_id": "P1",
+    "hub_id": 1,
+    "courier_id": 2,
+    "zone_id": 3,
+    "distance_km": 7.4,
+    "parcel_type": "small",
+    "promised_at": "2026-12-28T18:00:00Z",
+}
+
+
+@pytest.mark.parametrize(
+    "wrong",
+    [
+        {"distance_km": 7400},
+        {"distance_km": float("nan")},
+        {"promised_at": "2026-12-28T18:00:00"},
+        {"promised_at": "9999-12-31T23:59:59.999999-12:00"},
+        {"promised_at": "0001-01-01T00:00:00+12:00"},
+        {"hub_id": 0},
+        {"hub_id": 1 << 31},
+        {"courier_id": 1 << 31},
+        {"zone_id": 1 << 31},
+        {"parcel_type": "Small"},
+        {"parcel_type": "unheard of"},
+        {"request_id": "loading P1"},
+        {"request_id": "r1\n"},
+        {"request_id": "petición"},
+        {"requested_at": "x"},
+    ],
+    ids=str,
+)
+def test_a_request_that_the_platform_could_not_use_is_refused(wrong: dict[str, object]) -> None:
+    assert PredictionRequest.model_validate(REQUEST).promised_at.tzinfo is not None
+    with pytest.raises(ValidationError):
+        PredictionRequest.model_validate({**REQUEST, **wrong})
+
+
+def test_the_limits_of_a_request_belong_to_it() -> None:
+    largest = {"request_id": "!" + "~" * 63, "parcel_id": "P" * 32, "hub_id": (1 << 31) - 1, "distance_km": 200, "promised_at": "9999-12-31T23:59:59.999999Z"}
+    assert PredictionRequest.model_validate({**REQUEST, **largest}).hub_id == 2_147_483_647
 
 
 def test_the_weights_undo_what_the_decision_hides() -> None:

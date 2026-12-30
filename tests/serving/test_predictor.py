@@ -5,18 +5,22 @@ from __future__ import annotations
 from collections.abc import Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 import numpy as np
 import pytest
+from hypothesis import HealthCheck, given, reject, settings
+from hypothesis import strategies as st
+from pydantic import ValidationError
 from sqlalchemy import delete, update
 
 import atlas.serving.api as serving_api
-from atlas.core.clock import MINUTE, ManualClock, from_datetime
+from atlas.core.clock import MINUTE, ManualClock, from_datetime, to_datetime
 from atlas.core.control import hub_rates, prediction_outbox
 from atlas.core.errors import ConfigurationError, ConflictError
 from atlas.core.features import RequestBlock, TrainingSet
-from atlas.core.predictions import Decision, left_alone
+from atlas.core.predictions import Decision, left_alone, records_table
 from atlas.features.matrix import build_matrix
 from atlas.models.api import load, rollback, start_shadow, train
 from atlas.models.api import register as register_model
@@ -73,7 +77,7 @@ def test_the_answer_of_a_model(ready: Runtime, known: TrainingSet) -> None:
         assert (answer.score, answer.version) == (0.25, version), "the rate of the courier that is online"
         assert answer.decision is Decision.REASSIGN, "0.25 of 10 is more than 2"
         assert predictor.predict(request(parcels[True])).decision is Decision.HOLDOUT
-        assert predictor.predict(request(97, parcel_type="unheard of")).decision is Decision.KEEP, "nobody knows what it costs"
+        assert predictor.predict(request(97, parcel_type="pallet")).decision is Decision.KEEP, "nobody knows what it costs"
         publish_online(ready, incidents=5, rate=0.19, minutes_ago=10)
         assert predictor.predict(request(98)).decision is Decision.KEEP
         unknown = predictor.predict(request(99, courier_id=5))
@@ -92,6 +96,39 @@ def test_the_answer_of_a_model(ready: Runtime, known: TrainingSet) -> None:
     empty = written(ready)[-1]
     assert (empty.joined_values["courier_history_v1__late_rate_28d"], empty.joined_event_at["courier_history_v1"]) == (None, None)
     assert empty.vector[-1] is None
+
+
+LETTERS = "\0 a~ñ€\U0001f600"
+"""One of each kind and of each length in UTF-8. Hypothesis takes long to prepare the whole of Unicode, and a busy machine half a minute."""
+WILD: Mapping[str, st.SearchStrategy[object]] = {
+    "request_id": st.text(LETTERS, min_size=1, max_size=64) | st.text("!a~", min_size=1, max_size=64),
+    "parcel_id": st.text(LETTERS, min_size=1, max_size=32),
+    **dict.fromkeys(("hub_id", "courier_id", "zone_id"), st.integers(1, 1 << 33)),
+    "distance_km": st.floats(0, 200),
+    "parcel_type": st.sampled_from(["envelope", "small", "medium", "large", "pallet"]) | st.text(LETTERS, min_size=1, max_size=32),
+    "promised_at": st.datetimes(timezones=st.sampled_from([timezone(timedelta(hours=hours)) for hours in (-12, 0, 14)])),
+}
+"""More than the contract admits, field by field."""
+
+
+@settings(deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@given(changes=st.sampled_from(sorted(WILD)).flatmap(lambda name: st.fixed_dictionaries({name: WILD[name]})))
+def test_every_request_that_is_accepted_fits_in_the_lake(ready: Runtime, changes: dict[str, Any]) -> None:
+    """All the answers that wait go to the lake together, so one that did not fit would stop the others."""
+    try:
+        asked = request(**changes)
+    except ValidationError:
+        reject()
+    with ready.control.begin() as connection:
+        connection.execute(delete(prediction_outbox))
+    with open_predictor(ready) as predictor:
+        predictor.predict(asked)
+    (row,) = records_table(written(ready)).to_pylist()
+    assert [row[name] for name in ("request_id", "parcel_id", "hub_id", "courier_id", "zone_id")] == [
+        asked.request_id, asked.parcel_id, asked.hub_id, asked.courier_id, asked.zone_id,
+    ]  # fmt: skip
+    promised = datetime.fromisoformat(dict(row["request_inputs"])["promised_at"])
+    assert to_datetime(from_datetime(promised)) == asked.promised_at
 
 
 def test_the_same_request_gets_the_same_answer(ready: Runtime, known: TrainingSet, clock: ManualClock) -> None:
@@ -185,7 +222,7 @@ def test_a_decision_that_cannot_be_written_down_is_not_given(ready: Runtime, kno
         assert (answer.decision, answer.version) == (Decision.FALLBACK, None)
         prediction_outbox.create(ready.control)
         assert predictor.predict(request(3)).version is not None, "it comes back by itself"
-    assert [record.request_id for record in written(ready)] == ["request 3"]
+    assert [record.request_id for record in written(ready)] == ["request-3"]
 
 
 def test_refresh_brings_the_version_and_the_rates_in_force(ready: Runtime, known: TrainingSet) -> None:

@@ -10,10 +10,11 @@ import pandas as pd
 
 from atlas.core.clock import HOUR
 from atlas.core.features import MISSING, FeatureService, Floats, Joined, RequestBlock
+from atlas.core.predictions import ParcelType
 
 LOCAL_ZONE: Final = "Europe/Madrid"
-PARCEL_TYPES: Final = ("envelope", "small", "medium", "large", "pallet")
-"""The position is the code of the category. New types go at the end; an unknown one reaches the model as empty."""
+PARCEL_TYPES: Final = tuple(kind.value for kind in ParcelType)
+"""The position is the code of the category. An unknown type reaches the model as empty."""
 
 
 def _local(block: RequestBlock) -> pd.DatetimeIndex:

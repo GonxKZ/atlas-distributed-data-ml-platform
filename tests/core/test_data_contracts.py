@@ -14,8 +14,10 @@ import yaml
 from atlas.core.clock import DAY, HOUR
 from atlas.core.contracts import read_contract
 from atlas.core.errors import ConfigurationError
+from atlas.core.predictions import ParcelType
 from atlas.core.settings import asset
 from atlas.core.tables import INSTANT, STREAM_TABLES
+from atlas.features.matrix import PARCEL_TYPES
 
 FILES = sorted(asset("contracts").glob("*/*.odcs.yaml"))
 
@@ -70,9 +72,20 @@ def test_a_contract_that_nobody_can_apply_is_refused(tmp_path: Path) -> None:
         read_contract("nothing")
 
 
+def _columns(path: str) -> dict[str, dict[str, Any]]:
+    contract = yaml.safe_load((asset("contracts") / path).read_text(encoding="utf-8"))
+    return {column["name"]: column for column in contract["schema"][0]["properties"]}
+
+
+@pytest.mark.parametrize("source", ["orders", "rates"])
+def test_the_types_of_parcel_are_the_same_everywhere(source: str) -> None:
+    """The service refuses any other type, so one that only a contract knows would be a parcel that nobody can ask for."""
+    kinds = _columns(f"batch/{source}.odcs.yaml")["parcel_type"]["enum"]
+    assert [kind["value"] for kind in kinds] == list(ParcelType) == list(PARCEL_TYPES)
+
+
 def test_the_contract_of_the_topic_says_the_same_as_its_schema_its_rules_and_its_table() -> None:
-    contract = yaml.safe_load((asset("contracts") / "events" / "parcel.scans.odcs.yaml").read_text(encoding="utf-8"))
-    columns: dict[str, dict[str, Any]] = {column["name"]: column for column in contract["schema"][0]["properties"]}
+    columns = _columns("events/parcel.scans.odcs.yaml")
     folder = asset("schemas") / "parcel.scans"
     newest = json.loads(max(folder.glob("*.avsc")).read_text(encoding="utf-8"))
     rules = json.loads((folder / "rules.json").read_text(encoding="utf-8"))

@@ -5,15 +5,25 @@ from __future__ import annotations
 import hashlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Annotated, Final, cast
 
 import pyarrow as pa
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field
 
 from atlas.core.clock import Micros, from_datetime
 from atlas.core.tables import OTHER_TABLES
+
+
+class ParcelType(StrEnum):
+    """The position is the code that a model receives, so new types go at the end. The contracts of orders and rates name the same ones."""
+
+    ENVELOPE = "envelope"
+    SMALL = "small"
+    MEDIUM = "medium"
+    LARGE = "large"
+    PALLET = "pallet"
 
 
 class Decision(StrEnum):
@@ -62,19 +72,36 @@ def outcome_weight(decision: Decision | None) -> float:
     return 1 / HOLDOUT_SHARE if decision is Decision.HOLDOUT else 1.0
 
 
+def _in_utc(value: datetime) -> datetime:
+    """The last hours of the year 9999 and the first ones of the year 1 are out of the calendar in some time zones."""
+    try:
+        value.astimezone(UTC)
+    except OverflowError:
+        raise ValueError("this date does not exist in UTC") from None
+    return value
+
+
+type CompanyId = Annotated[int, Field(ge=1, le=(1 << 31) - 1)]
+"""A hub, a courier or a zone, with the 32 bits that the contracts of the company and the tables give them."""
+
+
 class PredictionRequest(BaseModel):
-    """``request_id`` makes a repeated call harmless. The service stamps the time: a caller could have a wrong clock."""
+    """``request_id`` makes a repeated call harmless. The service stamps the time: a caller could have a wrong clock.
+
+    Its limits are those of the contract of orders. What passes here stays in the lake for ever, so it has to be of use.
+    """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    request_id: Annotated[str, Field(min_length=1, max_length=64)]
+    request_id: Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[!-~]+$")]
+    """Printable ASCII without spaces. Gold makes up ids with a space for the parcels that nobody asked for."""
     parcel_id: Annotated[str, Field(min_length=1, max_length=32)]
-    hub_id: Annotated[int, Field(ge=1)]
-    courier_id: Annotated[int, Field(ge=1)]
-    zone_id: Annotated[int, Field(ge=1)]
+    hub_id: CompanyId
+    courier_id: CompanyId
+    zone_id: CompanyId
     distance_km: Annotated[float, Field(ge=0, le=200, allow_inf_nan=False)]
-    parcel_type: Annotated[str, Field(min_length=1, max_length=32)]
-    promised_at: AwareDatetime
+    parcel_type: ParcelType
+    promised_at: Annotated[AwareDatetime, AfterValidator(_in_utc)]
 
 
 class Prediction(BaseModel):
