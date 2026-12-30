@@ -123,6 +123,27 @@ def test_going_back_twice_reaches_the_first_of_three(installation: Runtime, know
     assert [rollback(installation, actor=ME, reason="it fails") for _ in range(2)] == [versions[1], versions[0]]
 
 
+def test_a_version_that_was_left_only_comes_back_with_a_promotion(installation: Runtime, known: TrainingSet) -> None:
+    alive(installation)
+    first, second = (serve(installation, known, recipe) for recipe in ("courier_rate", "logistic"))
+    _promote_again(installation, first)
+    assert rollback(installation, actor=ME, reason="it fails") == second
+    with pytest.raises(RefusedError, match="earlier"):
+        rollback(installation, actor=ME, reason="and this one too")
+    assert champion(installation) == second
+    _promote_again(installation, first)
+    assert rollback(installation, actor=ME, reason="it fails") == second, "somebody decided again that both were good"
+
+
+def _promote_again(runtime: Runtime, version: int) -> None:
+    """The whole way to the service for a version that is already registered."""
+    serving, ledger = champion(runtime), Ledger(runtime)
+    report = GateReport(version=version, sha256=ledger.registered(version).sha256, compared_with=serving, results=())
+    ledger.add(version, ModelEventKind.VALIDATED, actor=ME, reason="by hand", gate_report=report)
+    approve(runtime, version, actor=ME, reason="it is good again")
+    promote(runtime, version, expect=serving, actor=ME, reason="now")
+
+
 def test_nobody_gets_in_without_every_step(installation: Runtime, known: TrainingSet) -> None:
     runtime = installation
     version = register(runtime, _candidate(runtime, known), actor=ME)

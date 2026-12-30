@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from typing import Final
 
 import numpy as np
@@ -48,14 +49,16 @@ def promote(runtime: Runtime, version: int, expect: int | None, actor: str, reas
 
 
 def rollback(runtime: Runtime, actor: str, reason: str, force: bool) -> int:
-    """Back to the version that this one took the place of. Repeating the order goes further back, never to the one that was failing."""
+    """Back to the version that served before this one. Repeating the order goes further back.
+
+    A version that was left this way was failing, so it does not serve again until somebody promotes it.
+    """
     with runtime.locks.hold(LOCK, wait=True):
         ledger = Ledger(runtime)
-        serving = ledger.champion()
-        entry = None if serving is None else last(ledger.events(), serving, {ModelEventKind.PROMOTED})
-        target = entry and entry.previous_version
-        if target is None:
+        line = _line(ledger.events())
+        if len(line) < 2:
             raise RefusedError("there is no earlier version to go back to")
+        target, serving = line[-2:]
         if not force:
             red = red_checks(runtime.control)
             if red:
@@ -74,6 +77,17 @@ def sync(runtime: Runtime) -> bool:
         return False
     registry.point(serving)
     return True
+
+
+def _line(events: Iterable[ModelEvent]) -> list[int]:
+    """The versions that can serve, in the order in which they last entered. The one in service is the last of them."""
+    line: list[int] = []
+    for event in events:
+        if event.event is ModelEventKind.PROMOTED:
+            line = [*(version for version in line if version != event.version), event.version]
+        elif event.event is ModelEventKind.ROLLED_BACK:
+            line = [version for version in line if version != event.previous_version]
+    return line
 
 
 def _approval(ledger: Ledger, version: int) -> ModelEvent | None:
