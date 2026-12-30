@@ -3,8 +3,9 @@
 -- The service forgets an id after a week, so whoever repeats it later gets another answer. Only the first one counts.
 --
 -- What no model can use stays out, and two checks count it. The service refuses it today, but an answer stays in the lake for
--- ever: a type without price, a distance out of the contract, a promise a year away, or an id like the ones made up here. Its
--- parcel does not come back as one that nobody asked for, because somebody may have acted on the answer.
+-- ever: a type that does not exist, a distance out of the contract, a promise a year away, or an id like the ones made up here.
+-- Its parcel does not come back as one that nobody asked for, because somebody may have acted on the answer. A type that does
+-- exist and has no price stays in and stops the night: what fails then is the price list.
 with asked as (
   select request_id, parcel_id, hub_id, courier_id, zone_id, requested_at,
          try_cast(request_inputs['promised_at'] as timestamp with time zone) as promised_at,
@@ -23,7 +24,7 @@ with asked as (
 ), requests as (
   select request_id, parcel_id, hub_id, courier_id, zone_id, requested_at, promised_at, distance_km, parcel_type, decision
   from asked
-  where request_id not like 'loading %' and distance_km between 0 and 200 and parcel_type in (select parcel_type from {{ ref('rates') }})
+  where request_id not like 'loading %' and distance_km between 0 and 200 and parcel_type in ('{{ var("parcel_types", []) | join("', '") }}')
   union all
   select 'loading ' || parcel_id, parcel_id, hub_id, courier_id, zone_id, loaded_at, promised_at, distance_km, parcel_type, null
   from known

@@ -14,6 +14,7 @@ from atlas.core.checks import CheckResult, Dimension, save_checks
 from atlas.core.clock import DAY, HOUR, to_datetime, utc_day
 from atlas.core.control import check_results, decision_costs, hub_rates, lineage_events, task_runs
 from atlas.core.errors import RefusedError
+from atlas.core.predictions import Decision, records_table
 from atlas.core.tables import BUILT_TABLES, training_table
 from atlas.lake.api import PUBLISHED
 from atlas.modules import Stage, TransformReport, Transforms
@@ -21,7 +22,7 @@ from atlas.runtime import Runtime
 from atlas.transforms.api import publish_gold, transform
 from tests.tables import landing_of, put
 
-from .conftest import ASKED_WRONG, PARCELS, STRANGE, VIEWS, Bench, Night, States, night
+from .conftest import ASKED_WRONG, PARCELS, STRANGE, VIEWS, Bench, Night, Parcel, States, night
 
 _: Transforms = transforms_api
 
@@ -200,6 +201,16 @@ def test_a_red_check_leaves_gold_as_it_was(bench: Bench) -> None:
     assert {name: runtime.lake.head(name, PUBLISHED) for name in FACTS} == before
     runtime.lake.replace("bronze.orders", runtime.lake.read("bronze.orders", where="_row <> 500"))
     night(bench)
+
+
+def test_a_type_of_parcel_without_a_price_stops_the_night(bench: Bench) -> None:
+    """The request is good, and what fails is the price list. Leaving it out like an odd one would hide that."""
+    answer = bench.prediction(Parcel("pallet", loaded=98), Decision.KEEP)
+    asked = answer.model_copy(update={"request_inputs": {**answer.request_inputs, "parcel_type": "pallet"}})
+    bench.runtime.lake.append("gold.predictions", records_table([asked]))
+    report = transform(bench.runtime, Stage.FACTS, utc_day(bench.until - 1))
+    red = [(check.dimension, check.dataset) for check in report.checks if check.blocking and not check.passed]
+    assert red == [(Dimension.INTEGRITY, "gold.prediction_requests")]
 
 
 def test_a_red_check_of_another_module_stops_it_too(bench: Bench) -> None:

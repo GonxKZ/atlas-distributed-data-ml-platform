@@ -18,7 +18,7 @@ from atlas.core.clock import DAY, midnight, to_datetime, utc_day
 from atlas.core.control import decision_costs, hub_rates
 from atlas.core.errors import ConfigurationError, RefusedError
 from atlas.core.lineage import control, lineage_run, table
-from atlas.core.predictions import HOLDOUT_SHARE
+from atlas.core.predictions import HOLDOUT_SHARE, ParcelType
 from atlas.core.settings import Profile
 from atlas.core.sql import over
 from atlas.core.tables import BUILT_TABLES, TableSpec, feature_log, training_table
@@ -37,7 +37,7 @@ def transform(runtime: Runtime, stage: Stage, day: date) -> TransformReport:
         versions = light.load(runtime.paths, runtime.lake, project.outside(stage, folder))
         current.inputs += [table(name, version) for name, version in versions.items()]
         until = to_datetime(midnight(day) + DAY).isoformat(sep=" ")
-        variables = {"until": until, "holdout_share": HOLDOUT_SHARE, "database": str(folder / light.DATABASE)}
+        variables = {"until": until, "holdout_share": HOLDOUT_SHARE, "parcel_types": list(ParcelType), "database": str(folder / light.DATABASE)}
         run = project.build(stage, folder, variables, str(day))
         save_checks(runtime.control, run.checks, runtime.clock.now())
         if len(run.models) == len(project.built(stage, folder)):  # a red check leaves the tables that depend on it as they were
